@@ -18,7 +18,8 @@ A generator for porcelain walnuts, mazes, the moon and the planets: round maze b
 - **Matched pairs (对).** Mirror twins, or the same shape with their own wrinkles and a "How alike" slider from near-identical to the same family. Built and saved together.
 - **Spare and natches.** A tapered pour funnel on the rim, placed where one piece pulls straight out; two off-centre natch spots per parting face, plus a printable natch knob.
 - **One-button HD build.** In the browser, no install: a smooth print master, every face checked for draft and every pull path tested, the mold kit and a guide sheet, in one zip.
-- **Quiet interface.** Dark, typewriter type; the main controls up front, rim, body, size and mold folded into Atelier.
+- **Quiet interface.** Walnuts / Planets / Maze tabs; typewriter type; light or dark; Atelier (rim, body, size, mold) always open.
+- **Start and end basins.** Every maze starts and ends in a flat round basin at the floor of the grooves, well away from the rim, sized separately (2–8 mm fired) and always clean for decoration.
 - **English / 中文.** A switch under the title; the choice is remembered. The HD kit's README comes in both languages.
 - **Shows the solution.** The solution corridor can be painted in cobalt, with an animated trail running from the entry to the exit.
 
@@ -110,5 +111,7 @@ The tool runs from the repository root. In **Settings → Pages**, set *Build an
 - **语言：** 标题下方的按钮可在 English / 中文 之间切换。
 
 - **月球与行星：** 月球、水星、金星、地球、火星使用真实高程数据；木星、土星、天王星、海王星和冥王星按规则生成；土星的边化作土星环。
+
+- **起点与终点：** 迷宫的起点和终点是与沟槽同深的平底圆池，远离边，大小可分别调整，池底始终干净，便于装饰。
 
 在线使用：https://thircuir-gif.github.io/walnut-studio/

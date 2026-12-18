@@ -25,8 +25,16 @@ h1,h2{margin:0;font-weight:400}
 button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:1px solid var(--ink);outline-offset:3px}
 ::selection{background:#e7e3db33}
+:root[data-theme=light]{
+  color-scheme:light;
+  --stage:#e2ded6; --pool:#eeebe5; --panel:#f5f3ee; --line:#dcd7ce; --line-2:#c6c0b5;
+  --ink:#1f1d1a; --mute:#6c675f; --faint:#a9a399;
+  --ok:#4c7a60; --warn:#a4553e;
+}
+:root[data-theme=light] ::selection{background:#1f1d1a22}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>try { if (localStorage.getItem('wm-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
 </head>
 <body>
 <style>
@@ -38,7 +46,8 @@ button,select,input{font:inherit;color:inherit}
 .title{position:absolute;left:var(--s6);top:28px;pointer-events:none;display:grid;gap:6px}
 .title h1{font-size:15px;letter-spacing:.04em}
 .title p{margin:0;color:var(--mute);font-size:13px;max-width:44ch}
-.lang{position:absolute;top:24px;right:var(--s6);z-index:5;border:0;background:none;padding:6px 0;cursor:pointer;color:var(--mute);font-size:13px}
+.tools{position:absolute;top:24px;right:var(--s6);z-index:5;display:flex;gap:var(--s4)}
+.lang{border:0;background:none;padding:6px 0;cursor:pointer;color:var(--mute);font-size:13px}
 .lang:hover{color:var(--ink)}
 .hud{position:absolute;left:var(--s6);right:var(--s6);bottom:28px;display:flex;flex-wrap:wrap;gap:var(--s4) var(--s6);align-items:flex-end;justify-content:space-between}
 .stats{display:grid;grid-template-columns:auto auto;gap:2px var(--s4);font-size:13px}
@@ -56,14 +65,14 @@ button,select,input{font:inherit;color:inherit}
 .prog i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
 .chip{position:absolute;left:50%;top:28px;transform:translateX(-50%);color:var(--mute);font-size:12px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
 .chip:empty{display:none}
-@media(max-width:900px){.stage{min-height:0}.vp{min-height:58vh}.hud{position:static;padding:var(--s4) var(--s5) var(--s5)}.title{left:var(--s5)}.lang{right:var(--s5)}.chip{display:none}}
+@media(max-width:900px){.stage{min-height:0}.vp{min-height:58vh}.hud{position:static;padding:var(--s4) var(--s5) var(--s5)}.title{left:var(--s5)}.tools{right:var(--s5)}.chip{display:none}}
 </style>
 <div class="app">
 <section class="stage" aria-label="3D preview">
  <div class="vp" id="vp">
   <canvas id="view"></canvas>
   <div class="title"><h1>Walnut studio</h1><p>Porcelain walnuts, mazes, the moon and the planets, shaped for a six-piece plaster mold.</p></div>
-  <button type="button" id="lang" class="lang" aria-label="切换到中文">中文</button>
+  <div class="tools"><button type="button" id="theme" class="lang" aria-label="Switch to light">Light</button><button type="button" id="lang" class="lang" aria-label="切换到中文">中文</button></div>
   <div class="prog" id="prog"><i id="busyBar"></i></div><div class="chip" id="chip" role="status"></div>
  </div>
   <div class="hud">
@@ -116,9 +125,17 @@ select:disabled{color:var(--mute);background-image:none}
 #msg,#hdOut{font-size:12px;line-height:1.6;min-height:1.6em;margin:0;color:var(--mute)}
 #hdOut.good{color:var(--ok)}#hdOut.bad{color:var(--warn)}
 .save .btn.hd{width:100%;min-height:48px;background:var(--ink);border-color:var(--ink);color:var(--stage);font-weight:700}
-.save .btn.hd:hover:not(:disabled){background:#fff;border-color:#fff}
+.save .btn.hd:hover:not(:disabled){opacity:.88}
 .save .btn.hd:disabled{background:transparent;color:var(--faint);border-color:var(--line)}
 .save .files{display:flex;gap:var(--s4)}
+.pair:has(> #textureL[hidden]){grid-template-columns:1fr}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line);margin:-4px 0 0}
+.cats button{border:0;background:none;padding:10px 0 12px;font-size:15px;color:var(--mute);cursor:pointer;border-bottom:1px solid transparent;margin-bottom:-1px;text-align:left}
+.cats button:hover{color:var(--ink)}
+.cats button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.atelier{border-top:1px solid var(--ink);padding-top:var(--s4);display:block}
+.atelier .sect{display:flex;align-items:baseline;gap:var(--s3);font-size:15px;color:var(--ink);margin:0}
+.atelier .sect small{color:var(--mute);font-size:12px}
 details.atelier{border-top:1px solid var(--line);padding-top:var(--s4);display:block}
 details.atelier>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);color:var(--ink);font-size:14px;min-height:28px}
 details.atelier>summary::-webkit-details-marker{display:none}
@@ -138,6 +155,11 @@ fieldset[hidden],label[hidden],.row[hidden],p[hidden]{display:none}
 code{font-size:12px}
 </style>
 <aside class="panel" aria-label="Controls">
+  <div class="cats" role="tablist" aria-label="Category" id="cats">
+    <button role="tab" data-cat="walnuts" aria-selected="true">Walnuts</button>
+    <button role="tab" data-cat="planets" aria-selected="false">Planets</button>
+    <button role="tab" data-cat="maze" aria-selected="false">Maze</button>
+  </div>
   <div class="top">
     <button class="btn" id="newMaze">New variation</button>
     <button class="btn" id="gen">Rebuild</button>
@@ -151,7 +173,7 @@ code{font-size:12px}
 
   <fieldset><legend>Form</legend>
     <div class="pair">
-      <label>Shape<select id="shape">
+      <label id="shapeL">Shape<select id="shape">
         <optgroup label="Walnuts">
         <option value="lion">狮子头 Lion head</option>
         <option value="tiger">虎头 Tiger head</option>
@@ -171,7 +193,7 @@ code{font-size:12px}
         <option value="uranus">天王星 Uranus</option>
         <option value="neptune">海王星 Neptune</option>
         <option value="pluto">冥王星 Pluto</option></optgroup></select></label>
-      <label>Surface<select id="texture"><option value="maze">Maze</option><option value="natural">Natural wrinkles</option><option value="real">Real heights (NASA)</option><option value="imagined">Imagined</option><option value="bands">Cloud bands</option></select></label>
+      <label id="textureL">Surface<select id="texture"><option value="maze">Maze</option><option value="natural">Natural wrinkles</option><option value="real">Real heights (NASA)</option><option value="imagined">Imagined</option><option value="bands">Cloud bands</option></select></label>
     </div>
     <label>Seed<input type="number" id="seed" min="1" max="999999" step="1" value="7"></label>
     <label class="chk"><input type="checkbox" id="pair">Matched pair (对): two walnuts</label>
@@ -191,10 +213,12 @@ code{font-size:12px}
     <div class="row"><label for="width">Groove width</label><output id="o_width"></output><input type="range" id="width" min="0.34" max="0.56" step="0.01" value="0.46"></div>
     <div class="row"><label for="depth">Groove depth, fired</label><output id="o_depth"></output><input type="range" id="depth" min="0.4" max="2.2" step="0.05" value="1.1"></div>
     <div class="row"><label for="wobble">Hand-drawn waver</label><output id="o_wobble"></output><input type="range" id="wobble" min="0" max="0.45" step="0.01" value="0.15"></div>
+    <div class="row"><label for="startSize">Start disc, fired</label><output id="o_startSize"></output><input type="range" id="startSize" min="2" max="8" step="0.5" value="4"></div>
+    <div class="row"><label for="endSize">End disc, fired</label><output id="o_endSize"></output><input type="range" id="endSize" min="2" max="8" step="0.5" value="4"></div>
   </fieldset>
 
-  <details class="atelier" id="atelier">
-    <summary><span>Atelier</span><small>Rim, body, size, mold</small></summary>
+  <section class="atelier" id="atelier" aria-label="Atelier">
+    <h2 class="sect"><span>Atelier</span><small>Rim, body, size, mold</small></h2>
     <div class="inner">
   <fieldset><legend>Rim and route</legend>
     <label class="chk"><input type="checkbox" id="rim" checked>Clean rim at the seam, for painting</label>
@@ -229,7 +253,7 @@ code{font-size:12px}
     <label>Preview detail<select id="res"><option value="110">Standard</option><option value="150">Fine (slower)</option></select></label>
   </fieldset>
     </div>
-  </details>
+  </section>
 
   <fieldset id="fsLib"><legend>Library</legend>
     <p class="note" id="libNote">Designs you save are kept in this browser. Click one to bring it back.</p>

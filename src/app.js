@@ -1,8 +1,8 @@
 {
 const $ = id => document.getElementById(id);
-const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder'];
+const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder','startSize','endSize'];
 const fmt = { spacing: v => v.toFixed(2) + ' mm', width: v => Math.round(v * 100) + '% of spacing', depth: v => v.toFixed(2) + ' mm', wobble: v => v.toFixed(2) + ' mm',
-  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
+  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', startSize: v => 'Ø ' + v.toFixed(1) + ' mm', endSize: v => 'Ø ' + v.toFixed(1) + ' mm', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
 const SHAPE_NAME = { round: 'Round', lion: '狮子头 Lion head', tiger: '虎头 Tiger head', hat: '官帽 Official\'s hat', heart: '鸡心 Heart', lantern: '灯笼 Lantern', moon: '月 Moon',
   mercury: '水星 Mercury', venus: '金星 Venus', earth: '地球 Earth', mars: '火星 Mars', jupiter: '木星 Jupiter', saturn: '土星 Saturn', uranus: '天王星 Uranus', neptune: '海王星 Neptune', pluto: '冥王星 Pluto' };
 const BODY_INFO = {   // default surface, relief, and where the heights come from
@@ -18,6 +18,10 @@ const BODY_INFO = {   // default surface, relief, and where the heights come fro
   pluto:   { tex: 'imagined', relief: 1.2, src: 'Made by rules after New Horizons, which saw one face: the smooth heart of Sputnik Planitia faces you, cratered highlands around it.' },
 };
 const isBody = sh => !!BODY_INFO[sh];
+// three categories: walnuts (natural wrinkles), planets (moon and planets), maze (any walnut shape, or the round ball, carved with a maze)
+const catOf = p => isBody(p.shape) ? 'planets' : (p.texture === 'maze' || p.shape === 'round') ? 'maze' : 'walnuts';
+const CAT_SHAPES = { walnuts: ['lion', 'tiger', 'hat', 'heart', 'lantern'], planets: ['moon', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'], maze: ['round', 'lion', 'tiger', 'hat', 'heart', 'lantern'] };
+let CAT = 'walnuts';
 const CLASSIC = { fired: 42, rimWidth: 3, rimHeight: 1.0, texture: 'natural' };
 const PRESETS = [
   ['月 Moon', { shape: 'moon', texture: 'real', pair: false, fired: 42, rim: false, wrinkle: 1.5 }],
@@ -51,8 +55,13 @@ const write = p => { for (const [k, v] of Object.entries(p)) { const e = $(k); i
 const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = tr(fmt[k](+$(k).value))); $('rimWidth').disabled = $('rimHeight').disabled = $('bead').disabled = $('shoulder').disabled = $('rimStyle').disabled = !$('rim').checked;
   const flat = $('rimStyle').value === 'flat'; document.querySelectorAll('.flatRow').forEach(e => e.hidden = !flat);
   $('rimWidthLab').textContent = tr(flat ? 'Flat top width, fired' : 'Rim width, fired');
+  for (const o of $('shape').options) o.hidden = o.disabled = !CAT_SHAPES[CAT].includes(o.value);
+  for (const g of $('shape').querySelectorAll('optgroup')) g.hidden = ![...g.children].some(o => !o.disabled);
+  document.querySelectorAll('#cats button').forEach(b => b.setAttribute('aria-selected', b.dataset.cat === CAT));
+  document.querySelectorAll('#presets button').forEach(b => b.hidden = catOf({ shape: 'round', texture: 'maze', ...PRESETS[+b.dataset.i][1] }) !== CAT);
   const sh = $('shape').value, moon = isBody(sh), gas = ['jupiter', 'saturn', 'uranus', 'neptune'].includes(sh);
-  const allowed = !moon ? ['maze', 'natural'] : gas ? ['bands'] : sh === 'pluto' ? ['imagined'] : ['real', 'imagined'];
+  $('textureL').hidden = CAT !== 'planets' || gas || sh === 'pluto';
+  const allowed = CAT === 'maze' ? ['maze'] : CAT === 'walnuts' ? ['natural'] : !moon ? ['maze', 'natural'] : gas ? ['bands'] : sh === 'pluto' ? ['imagined'] : ['real', 'imagined'];
   for (const o of $('texture').options) o.hidden = o.disabled = !allowed.includes(o.value);
   if ($('texture').selectedOptions[0]?.disabled) $('texture').value = allowed[0];
   const tx = $('texture').value, nat = tx !== 'maze'; $('fsWrinkle').hidden = !nat; $('fsMaze').hidden = nat; $('routeL').hidden = nat;
@@ -67,7 +76,10 @@ const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = tr(fmt[k](+$(
 const spareOf = p => ({ on: p.spareOn, spot: p.spareSpot, dia: p.spareDia, top: p.spareTop, len: p.spareLen });
 // the two walnuts of a pair: B is the mirror of A, or its own wrinkles/maze
 const twinOpts = (p, j) => j === 0 ? { twin: 0 } : p.pairMode === 'mirror' ? { twin: 0, mirror: true } : { twin: 1 };
-try { const saved = JSON.parse(localStorage.getItem('wm-params') || 'null'); if (saved) write({ ...saved, parts: 6 }); } catch (e) {}
+let hadSaved = false;
+try { const saved = JSON.parse(localStorage.getItem('wm-params') || 'null'); if (saved) { write({ ...saved, parts: 6 }); hadSaved = true; } } catch (e) {}
+if (!hadSaved) write({ ...CLASSIC, shape: 'lion', texture: 'natural', rim: true, wrinkle: 2.5, rimStyle: 'flat', rimWidth: 3, rimHeight: 1.0, bead: 0.15, shoulder: 2.5 });   // first visit opens on the lion head
+CAT = catOf(read());
 $('parts').value = '6';
 syncOut();
 
@@ -195,15 +207,24 @@ $('shape').addEventListener('change', () => { const sh = $('shape').value, was =
     ...(b.rim ? { rimStyle: 'flat', rimWidth: 6, rimHeight: 1.6, bead: 0.2, shoulder: 1.2 } : {}) }); }
   if (walnut(sh) && isBody(was)) write({ ...CLASSIC, rim: true, wrinkle: 2.5, rimWidth: 3, rimHeight: 1.0, bead: 0.15, shoulder: 2.5 });
   if (sh === 'round' && isBody(was)) write({ fired: 45, rimWidth: 3, rimHeight: 0.8, bead: 0.15, shoulder: 2.5, texture: 'maze', rim: true });
+  if (CAT === 'maze') write({ texture: 'maze' }); if (CAT === 'walnuts') write({ texture: 'natural' });
   $('shape').dataset.was = sh; syncOut(); live(); });
+$('cats').addEventListener('click', e => { const b = e.target.closest('button[data-cat]'); if (!b || b.dataset.cat === CAT) return; setCat(b.dataset.cat); });
+function setCat(c) {        // switching category starts from that category's classic piece
+  CAT = c; const cur = $('shape').value;
+  if (c === 'walnuts') write({ ...CLASSIC, shape: CAT_SHAPES.walnuts.includes(cur) ? cur : 'lion', texture: 'natural', rim: true, wrinkle: 2.5, rimStyle: 'flat', rimWidth: 3, rimHeight: 1.0, bead: 0.15, shoulder: 2.5 });
+  if (c === 'maze') write({ shape: CAT_SHAPES.walnuts.includes(cur) ? cur : 'round', texture: 'maze', rim: true, rimStyle: 'flat', fired: CAT_SHAPES.walnuts.includes(cur) ? 42 : 45, rimWidth: 3, rimHeight: 0.8, bead: 0.15, shoulder: 2.5 });
+  if (c === 'planets') { const b = BODY_INFO.moon; write({ shape: 'moon', fired: 42, texture: b.tex, wrinkle: b.relief, foldSize: 1, rim: false }); }
+  $('shape').dataset.was = $('shape').value; syncOut(); live();
+}
 $('presets').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join('');
-$('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pr = PRESETS[+b.dataset.i][1]; write({ shape: 'round', texture: 'maze', pair: false, fired: 45, rimWidth: 3, rimHeight: 0.8, rimStyle: 'flat', bead: 0.15, shoulder: 2.5, ...pr }); $('shape').dataset.was = $('shape').value; live(); });
+$('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pr = PRESETS[+b.dataset.i][1]; CAT = catOf({ shape: 'round', texture: 'maze', ...pr }); write({ shape: 'round', texture: 'maze', pair: false, fired: 45, rimWidth: 3, rimHeight: 0.8, rimStyle: 'flat', bead: 0.15, shoulder: 2.5, ...pr }); $('shape').dataset.was = $('shape').value; live(); });
 $('gen').onclick = full;
 // ---------- undo / redo ----------
 let hist = [], hpos = -1, histMuted = false;
 function commitHist() { if (histMuted) return; const cur = JSON.stringify(read()); if (hist[hpos] === cur) return; hist = hist.slice(0, hpos + 1); hist.push(cur); if (hist.length > 80) hist.shift(); hpos = hist.length - 1; histBtns(); }
 function histBtns() { $('undo').disabled = hpos <= 0; $('redo').disabled = hpos >= hist.length - 1; }
-function histGo(d) { const t = hpos + d; if (t < 0 || t >= hist.length) return; hpos = t; histMuted = true; write({ ...JSON.parse(hist[hpos]), parts: 6 }); $('shape').dataset.was = $('shape').value; syncOut(); histBtns(); live(); setTimeout(() => histMuted = false, 900); }
+function histGo(d) { const t = hpos + d; if (t < 0 || t >= hist.length) return; hpos = t; histMuted = true; write({ ...JSON.parse(hist[hpos]), parts: 6 }); CAT = catOf(read()); $('shape').dataset.was = $('shape').value; syncOut(); histBtns(); live(); setTimeout(() => histMuted = false, 900); }
 $('undo').onclick = () => histGo(-1); $('redo').onclick = () => histGo(1);
 document.addEventListener('keydown', e => { if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return; if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox') return; e.preventDefault(); histGo(e.shiftKey ? 1 : -1); });
 // ---------- library (kept in this browser) ----------
@@ -216,12 +237,12 @@ function libRender() { const L = libLoad(), box = $('lib'); box.textContent = ''
     const im = document.createElement('img'); im.alt = ''; if (/^data:image\/jpeg;base64,/.test(it.thumb)) im.src = it.thumb;
     const t = document.createElement('span'); t.textContent = it.name; const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = tr('Remove from library');
     del.onclick = e => { e.stopPropagation(); libStore(libLoad().filter(x => x.id !== it.id)); libRender(); };
-    const open = () => { write({ ...it.params, parts: 6 }); $('shape').dataset.was = $('shape').value; syncOut(); live(); };
+    const open = () => { write({ ...it.params, parts: 6 }); CAT = catOf(read()); $('shape').dataset.was = $('shape').value; syncOut(); live(); };
     b.onclick = open; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
     b.append(im, t, del); box.append(b); } }
 $('libSave').onclick = () => {
   const p = read(); renderer.render(scene, camera);
-  const c = document.createElement('canvas'); c.width = 240; c.height = 180; const x = c.getContext('2d'), src = renderer.domElement; x.fillStyle = '#1d1c1a'; x.fillRect(0, 0, 240, 180); const _s = src, sw = src.width, sh = src.height, side = Math.min(sw, sh * 4 / 3);
+  const c = document.createElement('canvas'); c.width = 240; c.height = 180; const x = c.getContext('2d'), src = renderer.domElement; x.fillStyle = getComputedStyle(document.body).getPropertyValue('--stage').trim() || '#1d1c1a'; x.fillRect(0, 0, 240, 180); const _s = src, sw = src.width, sh = src.height, side = Math.min(sw, sh * 4 / 3);
   x.drawImage(src, (sw - side) / 2, (sh - side * 0.75) / 2, side, side * 0.75, 0, 0, 240, 180);
   const name = (p.shape === 'round' ? 'Maze' : SHAPE_NAME[p.shape].split(' ')[0]) + (p.texture === 'natural' && p.shape === 'round' ? ' natural' : '') + ' #' + p.seed + (p.pair ? (p.pairMode === 'mirror' ? ' mirror pair' : ' pair') : '');
   const L = libLoad(); L.unshift({ id: Date.now().toString(36), name, params: p, thumb: c.toDataURL('image/jpeg', 0.8), at: new Date().toISOString() });
@@ -330,7 +351,7 @@ function guideImages(H) {
     !p.rim ? 'No rim' : p.rimStyle === 'flat' ? `Rim: flat ${p.rimWidth} mm, ${p.rimHeight} mm high, bead ${p.bead} mm${p.parts === 4 ? ' (4° crown)' : ''}` : `Rim: round, ${p.rimWidth} mm wide, ${p.rimHeight} mm high`,
     `Min. draft ${st.minDraft.toFixed(1)}°, ${isBody(p.shape) ? "relief" : p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
     `${(st.triangles / 1e6).toFixed(2)}M triangles; ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked`, ''];
-  if (mk.entry) L.push(`Entry (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `Exit (bottom) at ${az(mk.exit)}`);
+  if (mk.entry) L.push(`Start disc Ø ${p.startSize} mm (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `End disc Ø ${p.endSize} mm (bottom) at ${az(mk.exit)}`);
   else if (mk.top) L.push('Two mazes, entry and exit of each at the rim');
   else if (isBody(p.shape)) L.push(p.shape === 'moon' ? 'Lunar north toward +Y; near side faces +Z' : 'North toward +Z; the rim plane is the equator', p.texture === 'imagined' && p.shape !== 'pluto' ? 'Imagined craters and plains' : (p.texture === 'real' ? 'Real heights' : 'Made by rules'), `Relief ${p.wrinkle} mm fired` + (p.texture === 'real' ? ` (heights: ${{ moon: 'LRO/LROC GLD100', mercury: 'MESSENGER', venus: 'Magellan', earth: 'NOAA ETOPO5', mars: 'MOLA' }[p.shape]})` : ''));
   else L.push(`Tip (尖) toward +Y, seam in the XY plane`, `Wrinkle depth ${p.wrinkle} mm fired`);
@@ -450,6 +471,9 @@ document.querySelector('.panel').addEventListener('change', () => { if (!hdToken
 
 build(true).then(full);
 
-$('lang').onclick = () => { LANG = LANG === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('wm-lang', LANG); } catch (e) {} applyLang(); syncOut(); libRender(); setHdLabel(); if (lastStats) stats(...lastStats); };
-applyLang(); syncOut(); libRender();
+function themeLabel() { const light = document.documentElement.dataset.theme === 'light'; $('theme').textContent = tr(light ? 'Dark' : 'Light'); $('theme').setAttribute('aria-label', tr(light ? 'Switch to dark' : 'Switch to light')); }
+$('theme').onclick = () => { const light = document.documentElement.dataset.theme !== 'light'; if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('wm-theme', light ? 'light' : 'dark'); } catch (e) {} themeLabel(); };
+$('lang').onclick = () => { LANG = LANG === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('wm-lang', LANG); } catch (e) {} applyLang(); syncOut(); libRender(); setHdLabel(); themeLabel(); if (lastStats) stats(...lastStats); };
+applyLang(); syncOut(); libRender(); themeLabel();
 }

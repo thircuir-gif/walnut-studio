@@ -47,6 +47,9 @@ const ZH = {
   'Made by rules after New Horizons, which saw one face: the smooth heart of Sputnik Planitia faces you, cratered highlands around it.': '依据新视野号（只看到冥王星的一面）按规则生成：斯普特尼克平原光滑的“心”朝向你，四周是布满陨石坑的高地。',
   '土星 Saturn': '土星', '木星 Jupiter': '木星',
   'Form': '造型', 'New variation': '换一个',
+  'Planets': '行星', 'Category': '类别',
+  'Start disc, fired': '起点圆台（烧成后）', 'End disc, fired': '终点圆台（烧成后）',
+  'Light': '浅色', 'Dark': '深色', 'Switch to light': '切换到浅色', 'Switch to dark': '切换到深色',
   // stats and messages
   'mm fired': '毫米（烧成后）', 'mm fired, walnut A': '毫米（烧成后，A）', 'wrinkle depth kept': '纹路深度保留', 'groove depth kept': '沟槽深度保留', 'relief depth kept': '起伏深度保留', 'min. draft': '最小拔模角',
   'Preview': '预览中', 'Mold-safe': '可脱模', '6 pieces, both': '6 块模，两只都', 'route steps': '路线步数', 'shape': '形状', 'matched pair': '一对',
@@ -71,6 +74,7 @@ const ZHRE = [
   [/^(\d+)% of spacing$/, m => `间距的 ${m[1]}%`],
   [/^([\d.]+) mm high, ([\d.]+) wide$/, m => `高 ${m[1]} 毫米，宽 ${m[2]}`],
   [/^([\d.]+) mm$/, m => `${m[1]} 毫米`],
+  [/^Ø ([\d.]+) mm$/, m => `直径 ${m[1]} 毫米`],
   [/^none$/, () => '无'], [/^identical$/, () => '完全相同'],
 ];
 let LANG = (() => { try { const s = localStorage.getItem('wm-lang'); if (s) return s; } catch (e) {} return /^zh/i.test(navigator.language || '') ? 'zh' : 'en'; })();

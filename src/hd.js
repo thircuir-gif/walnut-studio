@@ -158,10 +158,14 @@ async function build(params, onProgress = () => {}, signal) {
   for (let i = 0; i < nvs; i++) deg[i + 1] += deg[i];
   const vin = new Uint32Array(deg[nvs]), fill = deg.slice(0, nvs);
   for (let f = 0; f < nsf; f++) for (let q = 0; q < 3; q++) { const a = SF[f * 3 + q], b = SF[f * 3 + (q + 1) % 3]; vin[fill[a]++] = b; vin[fill[b]++] = a; }
+  const basinS = (r.hd.basins || []).map(b => { const L = [], cr = Math.cos(b.r);
+    for (let v = 0; v < nvs; v++) { const x = SB.P[v * 3], y = SB.P[v * 3 + 1], z = SB.P[v * 3 + 2], l = Math.hypot(x, y, z) || 1; if ((x * b.dir[0] + y * b.dir[1] + z * b.dir[2]) / l >= cr) L.push(v); }
+    return L; });
   const lim = Math.sin((params.draft || 3) * Math.PI / 180);
   let N, labS, minD = 1, ray = { blocked: 0, tested: 0 }, round = 0, nbadS = 0, isl = { regions: 0 };
   const pd = (f, k) => N[f * 3] * PULL[k][0] + N[f * 3 + 1] * PULL[k][1] + N[f * 3 + 2] * PULL[k][2];
   for (round = 0; round < 14; round++) {
+    for (const L of basinS) { let mn = 1; for (const v of L) mn = Math.min(mn, sc[v]); for (const v of L) sc[v] = mn; }   // basins stay one even depth
     for (let i = 0; i < nvs * 3; i++) SP[i] = SB.P[i] + sc[(i / 3) | 0] * SG.P[i];
     N = faceNormals(SP, SF); labS = new Uint8Array(nsf); for (let f = 0; f < nsf; f++) labS[f] = labC[f >> 2];
     for (let pass = 0; pass < 10; pass++) { let ch = 0;       // a face on a parting line may join the piece next to it

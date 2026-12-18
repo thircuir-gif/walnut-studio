@@ -33,7 +33,7 @@ const DEFAULTS = {
   route: 'tunnel',                                 // 'tunnel' | 'two'
   parts: 6, draft: 3.0, res: 110,
   shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
-  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
+  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false, startSize: 4, endSize: 4,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
 };
 // lunar height map (8-bit equirectangular, centred on 180° longitude), set once by the page
 // Solar system bodies. pole: which axis is north ('y' = the walnut's tip axis; 'z' = the seam is the equator,
@@ -300,9 +300,26 @@ async function generate(opts, onProgress = () => {}) {
     const la = s * ringZ / R0, cr = Math.cos(la), nR = Math.max(8, Math.round(TAU * R0 * cr / o.spacing)), ph = rnd() * TAU;
     for (let k = 0; k < nR; k++) { const a = ph + TAU * (k + (o.style === 'organic' ? 0.18 * (rnd() - 0.5) : 0)) / nR; C.push([cr * Math.cos(a), cr * Math.sin(a), Math.sin(la)]); ok.push(true); top.push(s > 0); ringIdx[s > 0].push(C.length - 1); }
   }
+  // start and end: raised flat discs, well away from the rim; the lattice under each disc is cleared
+  const discs = [];       // { node, r (mm), kind: 'start'|'end' }
+  if (o.discs !== false) {
+    const hi = half => { const L = []; for (let i = 0; i < nLat; i++) if (ok[i] && top[i] === half && Math.abs(C[i][2]) > 0.58 && Math.abs(C[i][2]) < 0.9) L.push(i); return L.length ? L : C.map((c, i) => i).filter(i => i < nLat && ok[i] && top[i] === half); };
+    const pick = (L, far) => { if (far == null) return L[Math.floor(rnd() * L.length)];
+      const sc = L.map(i => [C[i][0] * C[far][0] + C[i][1] * C[far][1] + C[i][2] * C[far][2], i]).sort((a, b) => a[0] - b[0]); return sc[Math.floor(rnd() * Math.max(1, sc.length / 6))][1]; };
+    const rS = (o.startSize ?? 4) / S / 2, rE = (o.endSize ?? 4) / S / 2;
+    if (o.route === 'tunnel') { discs.push({ node: pick(hi(true)), r: rS, kind: 'start' }, { node: pick(hi(false)), r: rE, kind: 'end' }); }
+    else for (const half of [true, false]) { const a = pick(hi(half)); discs.push({ node: a, r: rS, kind: 'start' }, { node: pick(hi(half).filter(i => i !== a), a), r: rE, kind: 'end' }); }
+    for (const d of discs) for (let i = 0; i < nLat; i++) if (i !== d.node && Math.hypot(C[i][0] - C[d.node][0], C[i][1] - C[d.node][1], C[i][2] - C[d.node][2]) * R0 < d.r + 0.55 * o.spacing) ok[i] = false;
+    for (const d of discs) ok[d.node] = true;
+  }
   const nbr = C.map(() => []);
   const link = (a, b) => { nbr[a].push(b); nbr[b].push(a); };
   for (const [a, b] of geo.E) if (ok[a] && ok[b] && top[a] === top[b]) link(a, b);
+  for (const d of discs) {   // the path leaves each disc toward the nearest open cells
+    const c = d.node, near = [];
+    for (let i = 0; i < nLat; i++) if (i !== c && ok[i] && top[i] === top[c] && !nbr[c].includes(i)) { const dd = Math.hypot(C[i][0] - C[c][0], C[i][1] - C[c][1], C[i][2] - C[c][2]) * R0; if (dd < d.r + 1.7 * o.spacing) near.push([dd, i]); }
+    near.sort((p, q) => p[0] - q[0]).slice(0, Math.max(0, 2 - nbr[c].length)).forEach(([, i]) => link(c, i));
+  }
   for (const half of [true, false]) {
     const R = ringIdx[half];
     R.forEach((a, i) => link(a, R[(i + 1) % R.length]));
@@ -322,24 +339,25 @@ async function generate(opts, onProgress = () => {}) {
   let edges = [], stubs = [], marks = {}, solSeqs = [];
   const pickFar = (list, d) => list.filter(c => d.has(c)).reduce((b, c) => (d.get(c) > d.get(b) ? c : b), list.find(c => d.has(c)));
   if (o.route === 'tunnel') {
-    const entry = rt[Math.floor(rnd() * rt.length)]; const T = dfs(entry); const dT = treeDist(T.edges, entry);
+    const entry = discs.length ? discs[0].node : rt[Math.floor(rnd() * rt.length)]; const T = dfs(entry); const dT = treeDist(T.edges, entry);
     const tunT = pickFar(rt, dT);
     const azT = azOf(C[tunT]); const tunB = rb.reduce((b, c) => (Math.abs(Math.sin((azOf(C[c]) - azT) / 2)) < Math.abs(Math.sin((azOf(C[b]) - azT) / 2)) ? c : b), rb[0]);
-    const B = dfs(tunB); const dB = treeDist(B.edges, tunB); const exit = pickFar(rb, dB);
+    const B = dfs(tunB); const dB = treeDist(B.edges, tunB); const exit = discs.length && dB.has(discs[1].node) ? discs[1].node : pickFar(rb, dB);
     edges = T.edges.concat(B.edges);
     const azm = Math.atan2(Math.sin(azOf(C[tunT])) + Math.sin(azOf(C[tunB])), Math.cos(azOf(C[tunT])) + Math.cos(azOf(C[tunB])));
     const reach = o.rim ? PR : -rimEdge - 0.15;   // no rim: the two stubs meet across the equator strip
     stubs.push([tunT, footAt(azm, 1, reach), 1], [tunB, footAt(azm, -1, reach), 1]);
-    stubs.push([entry, footAt(azOf(C[entry]), 1, PR * 1.35), 1.35], [exit, footAt(azOf(C[exit]), -1, PR * 1.35), 1.35]);
+    if (!discs.length) stubs.push([entry, footAt(azOf(C[entry]), 1, PR * 1.35), 1.35], [exit, footAt(azOf(C[exit]), -1, PR * 1.35), 1.35]);
     marks = { entry: C[entry], exit: C[exit], tunnel: footAt(azm, 1, 0), steps: dT.get(tunT) + dB.get(exit) };
-    solSeqs = [[footAt(azOf(C[entry]), 1, PR * 1.35), ...pathTo(T.par, tunT), footAt(azm, 1, reach), 'under', footAt(azm, -1, reach), ...pathTo(B.par, exit).length ? pathTo(B.par, exit) : [], footAt(azOf(C[exit]), -1, PR * 1.35)]];
+    solSeqs = [[...(discs.length ? [] : [footAt(azOf(C[entry]), 1, PR * 1.35)]), ...pathTo(T.par, tunT), footAt(azm, 1, reach), 'under', footAt(azm, -1, reach), ...pathTo(B.par, exit).length ? pathTo(B.par, exit) : [], ...(discs.length ? [] : [footAt(azOf(C[exit]), -1, PR * 1.35)])]];
   } else {
     for (const [half, list] of [[true, rt], [false, rb]]) {
-      const en = list[Math.floor(rnd() * list.length)]; const T = dfs(en); const d = treeDist(T.edges, en); const ex = pickFar(list, d);
+      const dd = discs.filter(q => top[q.node] === half);
+      const en = dd.length ? dd[0].node : list[Math.floor(rnd() * list.length)]; const T = dfs(en); const d = treeDist(T.edges, en); const ex = dd.length && d.has(dd[1].node) ? dd[1].node : pickFar(list, d);
       edges = edges.concat(T.edges); const s = half ? 1 : -1;
-      stubs.push([en, footAt(azOf(C[en]), s, PR * 1.35), 1.35], [ex, footAt(azOf(C[ex]), s, PR * 1.35), 1.35]);
+      if (!dd.length) stubs.push([en, footAt(azOf(C[en]), s, PR * 1.35), 1.35], [ex, footAt(azOf(C[ex]), s, PR * 1.35), 1.35]);
       marks[half ? 'top' : 'bottom'] = { entry: C[en], exit: C[ex], steps: d.get(ex) };
-      solSeqs.push([footAt(azOf(C[en]), s, PR * 1.35), ...pathTo(T.par, ex), footAt(azOf(C[ex]), s, PR * 1.35)]);
+      solSeqs.push(dd.length ? pathTo(T.par, ex) : [footAt(azOf(C[en]), s, PR * 1.35), ...pathTo(T.par, ex), footAt(azOf(C[ex]), s, PR * 1.35)]);
     }
   }
   // ---- corridor centrelines ----
@@ -382,8 +400,8 @@ async function generate(opts, onProgress = () => {}) {
       const q = seq[i]; if (q === 'under') continue;
       if (!isCell(q)) { if (seq[i - 1] === 'under') { const a = P3(seq[i - 2]), b = P3(q); for (let t = 0; t <= 12; t++) add(norm([0, 1, 2].map(m => a[m] * (1 - t / 12) + b[m] * t / 12)), 1); } continue; }
       const pu = C[q], prv = seq[i - 1], nxt = seq[i + 1];
-      const a = isCell(prv) ? norm([0, 1, 2].map(m => pu[m] + C[prv][m])) : P3(prv);
-      const b = isCell(nxt) ? norm([0, 1, 2].map(m => pu[m] + C[nxt][m])) : P3(nxt);
+      const a = prv === undefined ? pu : isCell(prv) ? norm([0, 1, 2].map(m => pu[m] + C[prv][m])) : P3(prv);   // a path may now start or end at a disc centre
+      const b = nxt === undefined ? pu : isCell(nxt) ? norm([0, 1, 2].map(m => pu[m] + C[nxt][m])) : P3(nxt);
       const n = Math.max(4, Math.ceil((Math.hypot(...[0, 1, 2].map(m => pu[m] - a[m])) + Math.hypot(...[0, 1, 2].map(m => b[m] - pu[m]))) / step));
       for (let t = 0; t <= n; t++) { const u = t / n, w = 1 - u; add(norm([0, 1, 2].map(m => w * w * a[m] + 2 * w * u * pu[m] + u * u * b[m])), 0); }
     }
@@ -503,6 +521,13 @@ async function generate(opts, onProgress = () => {}) {
   // light smoothing of the groove field (rounds wall crests)
   const { V: VA, Fa } = adjacency(F, nv);
   const vsmooth = (arr, it) => { let a = arr; for (let t = 0; t < it; t++) { const b = new Float64Array(nv); for (let i = 0; i < nv; i++) { let s = 0; for (let k = VA.ptr[i]; k < VA.ptr[i + 1]; k++) s += a[VA.ind[k]]; b[i] = 0.5 * a[i] + 0.5 * s / (VA.ptr[i + 1] - VA.ptr[i]); } a = b; } return a; };
+  if (discs.length && !natural && !moonSurf) {      // start and end: flat round basins at the floor of the maze; the path runs straight into them
+    for (const d of discs) { const c = C[d.node];
+      for (let i = 0; i < nv; i++) { const dot = W[i * 3] * c[0] + W[i * 3 + 1] * c[1] + W[i * 3 + 2] * c[2]; if (dot < 0.5) continue;
+        const dm = Math.acos(Math.min(1, dot)) * R0; if (dm > d.r + PR + 0.1) continue;
+        const t = Math.min(1, Math.max(0, dm - d.r) / PR), gb = -CD * 0.5 * (1 + Math.cos(Math.PI * t));
+        if (gb < groove[i]) groove[i] = gb; } }
+  }
   const grooveS = vsmooth(groove, 2);
   const band = new Float64Array(nv); for (let i = 0; i < nv; i++) band[i] = rimF(Math.abs(zmm[i]));
 
@@ -512,7 +537,12 @@ async function generate(opts, onProgress = () => {}) {
   const scale = new Float64Array(nv).fill(1);
   const Vp = new Float64Array(nv * 3), fn = new Float64Array(nf * 3), fc = new Float64Array(nf * 3);
   let lab = new Uint8Array(nf), frozen = null, it = 0, nbad = 0, minDraft = 0;
-  const build = () => {
+  // the start and end basins stay clean: one depth across each basin, so the floor is flat for decoration
+  const basinV = discs.length && !natural && !moonSurf ? discs.map(d => { const c = C[d.node], L = [];
+    for (let i = 0; i < nv; i++) { const dot = W[i * 3] * c[0] + W[i * 3 + 1] * c[1] + W[i * 3 + 2] * c[2]; if (dot > 0.5 && Math.acos(Math.min(1, dot)) * R0 <= d.r + PR) L.push(i); }
+    return L; }) : [];
+  const evenBasins = () => { for (const L of basinV) { let m = 1; for (const i of L) m = Math.min(m, scale[i]); for (const i of L) scale[i] = m; } };
+  const build = () => { evenBasins();
     for (let i = 0; i < nv; i++) { const r = body[i] + band[i] + scale[i] * grooveS[i]; Vp[i * 3] = W[i * 3] * r; Vp[i * 3 + 1] = W[i * 3 + 1] * r; Vp[i * 3 + 2] = W[i * 3 + 2] * r; }
     for (let f = 0; f < nf; f++) {
       const a = F[f * 3] * 3, b = F[f * 3 + 1] * 3, c = F[f * 3 + 2] * 3;
@@ -626,7 +656,7 @@ async function generate(opts, onProgress = () => {}) {
   if (wantHd) { const base = new Float32Array(nv * 3), grv = new Float32Array(nv * 3);
     for (let i = 0; i < nv; i++) { const rb = (body[i] + band[i]) * ks, rg = scale[i] * grooveS[i] * ks;
       for (let k = 0; k < 3; k++) { base[i * 3 + k] = W[i * 3 + k] * rb; grv[i * 3 + k] = W[i * 3 + k] * rg; } }
-    hd = { base, grv }; }
+    hd = { base, grv, basins: discs.length && !natural && !moonSurf ? discs.map(d => ({ dir: C[d.node], r: (d.r + PR) / R0 })) : [] }; }
   if (o.mirror) {               // mirror twin: reflect across the YZ plane; the +X and -X pieces swap
     const flipX = a => { for (let i = 0; i < a.length; i += 3) a[i] = -a[i]; };
     flipX(pos); solution.forEach(flipX); if (hd) { flipX(hd.base); flipX(hd.grv); }
