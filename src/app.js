@@ -3,9 +3,26 @@ const $ = id => document.getElementById(id);
 const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder'];
 const fmt = { spacing: v => v.toFixed(2) + ' mm', width: v => Math.round(v * 100) + '% of spacing', depth: v => v.toFixed(2) + ' mm', wobble: v => v.toFixed(2) + ' mm',
   roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
-const SHAPE_NAME = { round: 'Round', lion: '狮子头 Lion head', tiger: '虎头 Tiger head', hat: '官帽 Official\'s hat', heart: '鸡心 Heart', lantern: '灯笼 Lantern' };
+const SHAPE_NAME = { round: 'Round', lion: '狮子头 Lion head', tiger: '虎头 Tiger head', hat: '官帽 Official\'s hat', heart: '鸡心 Heart', lantern: '灯笼 Lantern', moon: '月 Moon',
+  mercury: '水星 Mercury', venus: '金星 Venus', earth: '地球 Earth', mars: '火星 Mars', jupiter: '木星 Jupiter', saturn: '土星 Saturn', uranus: '天王星 Uranus', neptune: '海王星 Neptune', pluto: '冥王星 Pluto' };
+const BODY_INFO = {   // default surface, relief, and where the heights come from
+  moon:    { tex: 'real', relief: 1.5, src: 'Lunar north points to the tip (+Y) and the near side, the face we see from Earth, faces up (+Z); the rim, if you add one, follows the edge of the moon as seen from Earth. Heights: LROC WAC GLD100, NASA/LRO/ASU.' },
+  mercury: { tex: 'real', relief: 1.5, src: 'North is up; the prime meridian faces you; a rim, if you add one, is the equator. Heights: MESSENGER shape model (USGS), via pyshtools.' },
+  venus:   { tex: 'real', relief: 1.5, src: 'North is up; the prime meridian faces you; a rim, if you add one, is the equator. Heights: Magellan radar altimetry (VenusTopo719), via pyshtools.' },
+  earth:   { tex: 'real', relief: 1.5, src: 'North is up; Africa and Europe face you; a rim, if you add one, is the equator. Heights: NOAA ETOPO5, with the sea floor softened so the continents read.' },
+  mars:    { tex: 'real', relief: 1.5, src: 'North is up; the prime meridian faces you; a rim, if you add one, is the equator. Heights: MOLA, NASA Mars Global Surveyor, via pyshtools.' },
+  jupiter: { tex: 'bands', relief: 1.0, src: 'Cloud belts sit lower and zones higher, gently flattened at the poles; the Great Red Spot faces you. Made by rules after Juno and Voyager images.' },
+  saturn:  { tex: 'bands', relief: 0.8, rim: true, src: 'The rim plays the rings, with two fine divisions; the north polar hexagon sits on top; flattened as Saturn is. Made by rules after Cassini images.' },
+  uranus:  { tex: 'bands', relief: 0.6, src: 'Almost featureless, as Uranus is: faint bands and a bright southern collar. Made by rules after Voyager 2 and Keck images.' },
+  neptune: { tex: 'bands', relief: 0.9, src: 'Faint bands, the Great Dark Spot facing you and two small storms. Made by rules after Voyager 2 images.' },
+  pluto:   { tex: 'imagined', relief: 1.2, src: 'Made by rules after New Horizons, which saw one face: the smooth heart of Sputnik Planitia faces you, cratered highlands around it.' },
+};
+const isBody = sh => !!BODY_INFO[sh];
 const CLASSIC = { fired: 42, rimWidth: 3, rimHeight: 1.0, texture: 'natural' };
 const PRESETS = [
+  ['月 Moon', { shape: 'moon', texture: 'real', pair: false, fired: 42, rim: false, wrinkle: 1.5 }],
+  ['土星 Saturn', { shape: 'saturn', texture: 'bands', pair: false, fired: 42, rim: true, rimStyle: 'flat', rimWidth: 6, rimHeight: 1.6, bead: 0.2, shoulder: 1.2, wrinkle: 0.8 }],
+  ['木星 Jupiter', { shape: 'jupiter', texture: 'bands', pair: false, fired: 42, rim: false, wrinkle: 1.0 }],
   ['狮子头 pair', { shape: 'lion', texture: 'natural', pair: true, ...{ fired: 42, rimWidth: 3, rimHeight: 1.0 }, wrinkle: 2.5, foldSize: 1, lopsided: 0.5, tilt: 0.3 }],
   ['虎头, sharp folds', { shape: 'tiger', texture: 'natural', pair: false, fired: 42, rimWidth: 3, rimHeight: 1.1, wrinkle: 2.8, foldSize: 0.85 }],
   ['灯笼 maze', { shape: 'lantern', texture: 'maze', pair: false, fired: 42, rimWidth: 3, rimHeight: 1.0, spacing: 2.4, depth: 1.1 }],
@@ -15,6 +32,16 @@ const PRESETS = [
   ['Fine and tight', { style: 'organic', spacing: 1.9, width: 0.44, depth: 0.8, wobble: 0.1 }],
   ['Two mazes, no rim', { route: 'two', rim: false }],
 ];
+// height maps for the moon and rocky planets live beside the page in maps/<body>.png, loaded when first needed
+const MAPS = {};
+function loadMap(name) {
+  if (!MAPS[name]) MAPS[name] = new Promise(res => { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    const x = c.getContext('2d'); x.drawImage(im, 0, 0); const px = x.getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(c.width * c.height);
+    for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; res({ w: c.width, h: c.height, data: d }); } catch (e) { res(null); } };
+    im.onerror = () => res(null); im.src = 'maps/' + name + '.png'; });
+  return MAPS[name];
+}
+const needsMap = p => ['moon', 'mercury', 'venus', 'earth', 'mars'].includes(p.shape) && p.texture === 'real';
 const read = () => ({
   seed: Math.max(1, parseInt($('seed').value) || 1), style: $('style').value, route: $('route').value, rim: $('rim').checked,
   rimStyle: $('rimStyle').value, shape: $('shape').value, texture: $('texture').value, pair: $('pair').checked, pairMode: $('pairMode').value, spareOn: $('spareOn').checked, spareSpot: $('spareSpot').value,
@@ -24,7 +51,14 @@ const write = p => { for (const [k, v] of Object.entries(p)) { const e = $(k); i
 const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = tr(fmt[k](+$(k).value))); $('rimWidth').disabled = $('rimHeight').disabled = $('bead').disabled = $('shoulder').disabled = $('rimStyle').disabled = !$('rim').checked;
   const flat = $('rimStyle').value === 'flat'; document.querySelectorAll('.flatRow').forEach(e => e.hidden = !flat);
   $('rimWidthLab').textContent = tr(flat ? 'Flat top width, fired' : 'Rim width, fired');
-  const nat = $('texture').value === 'natural'; $('fsWrinkle').hidden = !nat; $('fsMaze').hidden = nat; $('routeL').hidden = nat;
+  const sh = $('shape').value, moon = isBody(sh), gas = ['jupiter', 'saturn', 'uranus', 'neptune'].includes(sh);
+  const allowed = !moon ? ['maze', 'natural'] : gas ? ['bands'] : sh === 'pluto' ? ['imagined'] : ['real', 'imagined'];
+  for (const o of $('texture').options) o.hidden = o.disabled = !allowed.includes(o.value);
+  if ($('texture').selectedOptions[0]?.disabled) $('texture').value = allowed[0];
+  const tx = $('texture').value, nat = tx !== 'maze'; $('fsWrinkle').hidden = !nat; $('fsMaze').hidden = nat; $('routeL').hidden = nat;
+  $('fsBody').hidden = moon; $('moonNote').hidden = !moon; if (moon) $('moonNote').textContent = tr(BODY_INFO[sh].src);
+  $('wrLegend').textContent = tr(moon ? 'Relief' : 'Wrinkles'); $('wrLab').textContent = tr(moon ? 'Relief depth, fired' : 'Wrinkle depth, fired');
+  $('fsLab').textContent = tr(moon ? 'Crater spacing' : 'Wrinkle size'); $('foldSize').closest('.row').hidden = moon && tx !== 'imagined' || sh === 'pluto';
   $('roundness').closest('.row').hidden = $('shape').value !== 'round';
   const pr = $('pair').checked; $('pairModeL').hidden = !pr; $('similarRow').hidden = !pr || $('pairMode').value !== 'own' || !nat;
   const four = $('parts').value === '4'; for (const o of $('spareSpot').options) o.disabled = four && (o.value === 'py' || o.value === 'ny');
@@ -39,9 +73,9 @@ syncOut();
 
 // ---------- three.js stage ----------
 const canvas = $('view'), stage = $('vp');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); renderer.setClearColor(0x000000, 0);
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x101416);
+const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(28, 1, 1, 2000); camera.position.set(0, 40, 175);
 const controls = new THREE.OrbitControls(camera, canvas); controls.enableDamping = true;
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -51,10 +85,10 @@ scene.add(new THREE.HemisphereLight(0xfff6ea, 0x1d252b, 0.4));
 const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-70, 110, 50); scene.add(key);
 const back = new THREE.DirectionalLight(0x9db4ff, 0.35); back.position.set(80, -20, -60); scene.add(back);
 const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0, vertexColors: true });
-const tubeMat = new THREE.MeshBasicMaterial({ color: 0xffb020, toneMapped: false });
-const beadMat = new THREE.MeshBasicMaterial({ color: 0xff5a2a, toneMapped: false });
+const tubeMat = new THREE.MeshBasicMaterial({ color: 0x7f9fe0, toneMapped: false });   // cobalt, as in blue-and-white
+const beadMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea, toneMapped: false });
 let meshes = [], results = [], result = null, view = 'porc', fittedFor = 0, paths = [];
-const PAL = [[214,120,96],[110,160,210],[130,190,120],[220,190,90],[170,130,200],[90,190,190]];
+const PAL = [[196,152,132],[138,160,184],[150,172,142],[194,178,134],[164,148,178],[132,172,170]];   // quiet, glaze-like piece colours
 const PORC = [232, 228, 218], COB = [38, 74, 190];
 const lin = c => c.map(v => (v / 255) ** 2.2);
 function paint() {
@@ -70,7 +104,7 @@ function paint() {
     if (ex.spare) ex.spare.material.color.setRGB(...(view === 'parts' ? lin(PAL[ex.piece]) : lin(PORC))); });
   for (const [id, v] of [['vPorc', 'porc'], ['vSol', 'sol'], ['vParts', 'parts']]) $(id).setAttribute('aria-pressed', view === v);
 }
-const dotMat = new THREE.MeshBasicMaterial({ color: 0xd8342a }), dotGeo = new THREE.SphereGeometry(1.3, 14, 10);
+const dotMat = new THREE.MeshBasicMaterial({ color: 0xc08a72 }), dotGeo = new THREE.SphereGeometry(0.9, 14, 10);
 function showExtras() {         // spare funnel (all views) and natch spots (Mold pieces view)
   const p = read();
   meshes.forEach((mesh, j) => { const r = results[j], c = mesh.userData.c, old = mesh.userData.extras;
@@ -79,7 +113,7 @@ function showExtras() {         // spare funnel (all views) and natch spots (Mol
     let avoid = null;
     if (p.spareOn) { const q = WM.spare(r, spareOf(p));
       if (!q.error) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.positions, 3)); g.setIndex(new THREE.BufferAttribute(q.indices, 1)); g.computeVertexNormals();
-        ex.spare = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0 })); ex.piece = q.piece; group.add(ex.spare);
+        ex.spare = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0, transparent: true, opacity: 0.38, depthWrite: false }));   // the spare reads as a ghost; it is cut off after casting ex.piece = q.piece; group.add(ex.spare);
         avoid = q.axis.map(v => v * (q.reach + p.spareLen * 1.2 / (1 - p.shrink / 100))); } }
     for (const n of WM.natches(r, { offset: 12, avoid, avoidR: 16 / (1 - p.shrink / 100) })) { const d = new THREE.Mesh(dotGeo, dotMat); d.position.set(...n.onLine); ex.dots.add(d); }
     mesh.add(group); mesh.userData.extras = ex; });
@@ -93,7 +127,7 @@ function show(rs) {
     g.setAttribute('position', new THREE.BufferAttribute(r.positions, 3)); g.setIndex(new THREE.BufferAttribute(r.indices, 1));
     g.computeVertexNormals(); g.computeBoundingBox(); const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z);
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(r.positions.length), 3));
-    const mesh = new THREE.Mesh(g, mat); mesh.userData.c = c.clone(); if (r.design.params.shape === 'round') mesh.rotation.x = -Math.PI / 2; else mesh.rotation.y = Math.PI / 2; /* classic walnuts: tip up, seam facing you */ mesh.position.x = (j - (rs.length - 1) / 2) * gap; scene.add(mesh);
+    const mesh = new THREE.Mesh(g, mat); mesh.userData.c = c.clone(); const sh0 = r.design.params.shape; if (sh0 === 'round' || (isBody(sh0) && sh0 !== 'moon')) mesh.rotation.x = -Math.PI / 2; else if (sh0 !== 'moon') mesh.rotation.y = Math.PI / 2;  /* the moon: north up, near side toward you */ /* classic walnuts: tip up, seam facing you */ mesh.position.x = (j - (rs.length - 1) / 2) * gap; scene.add(mesh);
     // solution paths: a tube that grows along the route, with a bead at its head
     r.solution.forEach(a => {
       const pts = []; for (let i = 0; i < a.length; i += 9) pts.push(new THREE.Vector3(a[i] - c.x, a[i + 1] - c.y, a[i + 2] - c.z));
@@ -131,9 +165,10 @@ async function build(fast) {
   if (token) token.cancelled = true;
   const my = token = { cancelled: false }; running = true;
   const p = read(); if (!fast) { try { localStorage.setItem('wm-params', JSON.stringify(p)); } catch (e) {} commitHist(); }
+  const bodyMap = needsMap(p) ? await loadMap(p.shape) : null;
   try {
     const n = p.pair ? 2 : 1, rs = [];
-    for (let j = 0; j < n; j++) rs.push(await WM.generate({ ...p, ...twinOpts(p, j), fast, res: fast ? (n > 1 ? 40 : 48) : p.res, signal: my },
+    for (let j = 0; j < n; j++) rs.push(await WM.generate({ ...p, ...twinOpts(p, j), bodyMap, fast, res: fast ? (n > 1 ? 40 : 48) : p.res, signal: my },
       fast ? () => {} : (m, f) => prog((n > 1 ? `Walnut ${'AB'[j]}: ` : '') + m, (j + f) / n)));
     if (my !== token) return;
     show(rs); stats(rs.map(r => r.stats), p);
@@ -153,8 +188,13 @@ for (const id of ['spareOn', 'spareSpot']) $(id).addEventListener('change', () =
 NUM.forEach(k => { if (SPAREK.includes(k)) { $(k).addEventListener('input', () => { syncOut(); showExtras(); }); return; } $(k).addEventListener('input', () => { syncOut(); live(); }); $(k).addEventListener('change', () => { clearTimeout(fullTimer); fullTimer = setTimeout(full, 250); }); });
 for (const id of ['seed', 'style', 'route', 'rim', 'fired', 'shrink', 'parts', 'draft', 'res', 'texture', 'pair', 'pairMode', 'rimStyle']) $(id).addEventListener('change', () => { syncOut(); live(); });
 $('shape').addEventListener('change', () => { const sh = $('shape').value, was = $('shape').dataset.was || 'round';
-  if (sh !== 'round' && was === 'round') write(CLASSIC);                       // classic shapes start as natural walnuts at 42 mm
-  if (sh === 'round' && was !== 'round') write({ fired: 45, rimWidth: 3, rimHeight: 0.8, texture: 'maze' });
+  const walnut = s => s !== 'round' && !isBody(s);
+  if (walnut(sh) && was === 'round') write(CLASSIC);                       // classic shapes start as natural walnuts at 42 mm
+  if (sh === 'round' && was !== 'round') write({ fired: 45, rimWidth: 3, rimHeight: 0.8, texture: 'maze', rim: true });
+  if (isBody(sh) && sh !== was) { const b = BODY_INFO[sh]; write({ fired: 42, texture: b.tex, wrinkle: b.relief, foldSize: 1, rim: !!b.rim,
+    ...(b.rim ? { rimStyle: 'flat', rimWidth: 6, rimHeight: 1.6, bead: 0.2, shoulder: 1.2 } : {}) }); }
+  if (walnut(sh) && isBody(was)) write({ ...CLASSIC, rim: true, wrinkle: 2.5, rimWidth: 3, rimHeight: 1.0, bead: 0.15, shoulder: 2.5 });
+  if (sh === 'round' && isBody(was)) write({ fired: 45, rimWidth: 3, rimHeight: 0.8, bead: 0.15, shoulder: 2.5, texture: 'maze', rim: true });
   $('shape').dataset.was = sh; syncOut(); live(); });
 $('presets').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join('');
 $('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pr = PRESETS[+b.dataset.i][1]; write({ shape: 'round', texture: 'maze', pair: false, fired: 45, rimWidth: 3, rimHeight: 0.8, rimStyle: 'flat', bead: 0.15, shoulder: 2.5, ...pr }); $('shape').dataset.was = $('shape').value; live(); });
@@ -181,7 +221,7 @@ function libRender() { const L = libLoad(), box = $('lib'); box.textContent = ''
     b.append(im, t, del); box.append(b); } }
 $('libSave').onclick = () => {
   const p = read(); renderer.render(scene, camera);
-  const c = document.createElement('canvas'); c.width = 240; c.height = 180; const x = c.getContext('2d'), src = renderer.domElement, sw = src.width, sh = src.height, side = Math.min(sw, sh * 4 / 3);
+  const c = document.createElement('canvas'); c.width = 240; c.height = 180; const x = c.getContext('2d'), src = renderer.domElement; x.fillStyle = '#1d1c1a'; x.fillRect(0, 0, 240, 180); const _s = src, sw = src.width, sh = src.height, side = Math.min(sw, sh * 4 / 3);
   x.drawImage(src, (sw - side) / 2, (sh - side * 0.75) / 2, side, side * 0.75, 0, 0, 240, 180);
   const name = (p.shape === 'round' ? 'Maze' : SHAPE_NAME[p.shape].split(' ')[0]) + (p.texture === 'natural' && p.shape === 'round' ? ' natural' : '') + ' #' + p.seed + (p.pair ? (p.pairMode === 'mirror' ? ' mirror pair' : ' pair') : '');
   const L = libLoad(); L.unshift({ id: Date.now().toString(36), name, params: p, thumb: c.toDataURL('image/jpeg', 0.8), at: new Date().toISOString() });
@@ -196,7 +236,7 @@ function stats(ss, p) {
   const route = s.marks.steps ?? (s.marks.top ? (s.marks.top.steps + ' + ' + s.marks.bottom.steps) : null);
   const items = [
     [s.fired.map(v => v.toFixed(1)).join(' × '), 'mm fired' + (ss.length > 1 ? ', walnut A' : ''), ''],
-    [fast ? '…' : Math.round(Math.min(...ss.map(x => x.reliefKept)) * 100) + '%', (p.texture === 'natural' ? 'wrinkle' : 'groove') + ' depth kept', ''],
+    [fast ? '…' : Math.round(Math.min(...ss.map(x => x.reliefKept)) * 100) + '%', (isBody(p.shape) && p.texture !== 'maze' ? 'relief' : p.texture === 'natural' ? 'wrinkle' : 'groove') + ' depth kept', ''],
     [fast ? '…' : Math.min(...ss.map(x => x.minDraft)).toFixed(1) + '°', 'min. draft', ''],
     [fast ? 'Preview' : safe ? 'Mold-safe' : bad + ' faces', p.parts + ' pieces' + (ss.length > 1 ? ', both' : ''), fast ? '' : safe ? 'good' : 'bad'],
     route != null ? [String(route) + (ss.length > 1 ? ' / ' + (ss[1].marks.steps ?? '') : ''), 'route steps', ''] : [SHAPE_NAME[p.shape].split(' ')[0], ss.length > 1 ? 'matched pair' : 'shape', ''],
@@ -284,14 +324,15 @@ function guideImages(H) {
   const notes = document.createElement('canvas'); notes.width = notes.height = S; const x = notes.getContext('2d');
   x.fillStyle = '#f6f6f3'; x.fillRect(0, 0, S, S); x.fillStyle = '#1e1e1e';
   const p = H.design.params, st = H.stats, mk = H.marks, az = v => Math.round(Math.atan2(v[1], v[0]) * 180 / Math.PI) + '°';
-  const title = (p.shape && p.shape !== 'round' ? SHAPE_NAME[p.shape].toUpperCase() : 'WALNUT') + (p.texture === 'natural' ? '' : ' MAZE') + (H.pairTag ? '  ' + H.pairTag : '');
+  const title = (isBody(p.shape) ? SHAPE_NAME[p.shape].toUpperCase() + (p.texture === 'imagined' && p.shape !== 'pluto' ? ', IMAGINED' : '') : (p.shape && p.shape !== 'round' ? SHAPE_NAME[p.shape].toUpperCase() : 'WALNUT') + (p.texture === 'natural' ? '' : ' MAZE')) + (H.pairTag ? '  ' + H.pairTag : '');
   const L = [title, `seed ${p.seed}, ${p.texture === 'natural' ? 'natural wrinkles' : p.style + ' maze'}, ${p.parts}-part slip mold`, '', `Shrinkage ${p.shrink}%`,
     `Print ${st.print.map(v => v.toFixed(1)).join(' × ')} mm`, `Fired ≈ ${st.fired.map(v => v.toFixed(1)).join(' × ')} mm`,
     !p.rim ? 'No rim' : p.rimStyle === 'flat' ? `Rim: flat ${p.rimWidth} mm, ${p.rimHeight} mm high, bead ${p.bead} mm${p.parts === 4 ? ' (4° crown)' : ''}` : `Rim: round, ${p.rimWidth} mm wide, ${p.rimHeight} mm high`,
-    `Min. draft ${st.minDraft.toFixed(1)}°, ${p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
+    `Min. draft ${st.minDraft.toFixed(1)}°, ${isBody(p.shape) ? "relief" : p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
     `${(st.triangles / 1e6).toFixed(2)}M triangles; ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked`, ''];
   if (mk.entry) L.push(`Entry (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `Exit (bottom) at ${az(mk.exit)}`);
   else if (mk.top) L.push('Two mazes, entry and exit of each at the rim');
+  else if (isBody(p.shape)) L.push(p.shape === 'moon' ? 'Lunar north toward +Y; near side faces +Z' : 'North toward +Z; the rim plane is the equator', p.texture === 'imagined' && p.shape !== 'pluto' ? 'Imagined craters and plains' : (p.texture === 'real' ? 'Real heights' : 'Made by rules'), `Relief ${p.wrinkle} mm fired` + (p.texture === 'real' ? ` (heights: ${{ moon: 'LRO/LROC GLD100', mercury: 'MESSENGER', venus: 'Magellan', earth: 'NOAA ETOPO5', mars: 'MOLA' }[p.shape]})` : ''));
   else L.push(`Tip (尖) toward +Y, seam in the XY plane`, `Wrinkle depth ${p.wrinkle} mm fired`);
   L.push('(angle from +X toward +Y)', '');
   if (H.spare) L.push(`Spare: Ø ${p.spare.dia} mm opening, ${p.spare.top} mm funnel, on the rim`, `   in piece ${H.names[H.spare.piece][0]}; it is part of the master`); else L.push('Spare: none modelled, add it in the mold');
@@ -323,7 +364,7 @@ function runHD(params, onProg, tok) {
     let started = false; const iv = setInterval(() => { if (tok.cancelled) { clearInterval(iv); w.terminate(); rej(new Error('cancelled')); } }, 200);
     w.onmessage = e => { started = true; const d = e.data; if (d.t === 'p') return onProg(d.m, d.f); clearInterval(iv); w.terminate(); d.t === 'done' ? res(d.H) : rej(new Error(d.m)); };
     w.onerror = e => { e.preventDefault?.(); clearInterval(iv); w.terminate(); if (!started) { workerOK = false; onPage(); } else rej(new Error(e.message || 'the background build stopped')); };
-    w.postMessage(JSON.parse(JSON.stringify(params)));
+    w.postMessage(params);
   });
 }
 const pngOf = cv => new Promise(res => cv.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/png'));
@@ -344,7 +385,7 @@ hdBtn.onclick = async () => {
     const n = p.pair ? 2 : 1, entries = {}, sums = []; let allSafe = true, zipName = '';
     for (let j = 0; j < n; j++) {
       const who = n > 1 ? `Walnut ${'AB'[j]}: ` : '', f0 = j / n;
-      const H = await runHD({ ...p, ...twinOpts(p, j), pairTwin: j, spare: spareOf(p) }, (m, f) => { const t = who + m.replace(/^HD: /, ''); prog('HD ' + t, f0 + f * 0.9 / n); hdOut.textContent = tr(t + '…'); }, my);
+      const H = await runHD({ ...p, ...twinOpts(p, j), pairTwin: j, spare: spareOf(p), ...(needsMap(p) ? { bodyMap: await loadMap(p.shape) } : {}) }, (m, f) => { const t = who + m.replace(/^HD: /, ''); prog('HD ' + t, f0 + f * 0.9 / n); hdOut.textContent = tr(t + '…'); }, my);
       H.pullDirs = H.NP === 6 ? [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] : [[0,0,1],[0,0,-1],[1,0,0],[-1,0,0]];
       H.pairTag = n > 1 ? 'walnut ' + 'AB'[j] + ' of the pair' : '';
       prog('HD ' + who + 'drawing the guide sheet', f0 + 0.9 / n); await new Promise(r => setTimeout(r, 30));
@@ -352,7 +393,7 @@ hdBtn.onclick = async () => {
       H.files.push([H.name + '_mold_guide.png', await pngOf(sheet)], [H.name + '_preview.png', await pngOf(pv)]);
       const st = H.stats; allSafe = allSafe && st.safe; if (H.spWarn) sums.push('Spare: ' + H.spWarn);
       const readme = [(n > 1 ? `WALNUT ${'AB'[j]} OF A MATCHED PAIR, HD build` : 'WALNUT, HD build'),
-        `${SHAPE_NAME[p.shape]}, ${p.texture === 'natural' ? 'natural wrinkles' : p.style + ' maze'}, seed ${p.seed}, ${p.parts}-part slip mold, ${p.fired} mm fired, ${p.shrink}% shrinkage`, '',
+        `${SHAPE_NAME[p.shape]}, ${isBody(p.shape) ? ({ real: 'real heights', imagined: 'imagined surface', bands: 'cloud bands' })[p.texture] || p.texture : p.texture === 'natural' ? 'natural wrinkles' : p.style + ' maze'}, seed ${p.seed}, ${p.parts}-part slip mold, ${p.fired} mm fired, ${p.shrink}% shrinkage`, '',
         `${H.name}_SMOOTH.stl          smooth print master (mm, Z up, resting on Z=0), ${(st.triangles / 1e6).toFixed(2)}M triangles`,
         `${H.name}_mold_pieces.obj/.mtl colour-coded mold pieces, one group per piece, named by pull direction`,
         `piece_*.stl                    one surface patch per mold piece`,
@@ -367,9 +408,9 @@ hdBtn.onclick = async () => {
         `Checks on the smooth master: min. draft ${st.minDraft.toFixed(2)}°, each piece one region: ${st.piecesOk ? 'yes' : 'NO'},`,
         `pull paths blocked: ${st.blocked} of ${st.tested.toLocaleString('en')} (every face tested). Relief depth kept ${Math.round(st.kept * 100)}%.`,
         `Print ${st.print.map(v => v.toFixed(1)).join(' x ')} mm, fired about ${st.fired.map(v => v.toFixed(1)).join(' x ')} mm.`].join('\n');
-      const ZHS = { round: '圆形迷宫球', lion: '狮子头', tiger: '虎头', hat: '官帽', heart: '鸡心', lantern: '灯笼' };
+      const ZHS = { round: '圆形迷宫球', lion: '狮子头', tiger: '虎头', hat: '官帽', heart: '鸡心', lantern: '灯笼', moon: '月球', mercury: '水星', venus: '金星', earth: '地球', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星', pluto: '冥王星' };
       const readmeZh = [(n > 1 ? `一对核桃中的 ${'AB'[j]}，高清文件` : '核桃，高清文件'),
-        `${ZHS[p.shape]}，${p.texture === 'natural' ? '天然纹路' : (p.style === 'lattice' ? '规整' : '自然') + '迷宫'}，随机种子 ${p.seed}，6 块注浆石膏模，烧成 ${p.fired} 毫米，收缩率 ${p.shrink}%`, '',
+        `${ZHS[p.shape]}，${isBody(p.shape) ? ({ real: '真实高程', imagined: '想象表面', bands: '云带' })[p.texture] || '表面' : p.texture === 'natural' ? '天然纹路' : (p.style === 'lattice' ? '规整' : '自然') + '迷宫'}，随机种子 ${p.seed}，6 块注浆石膏模，烧成 ${p.fired} 毫米，收缩率 ${p.shrink}%`, '',
         `${H.name}_SMOOTH.stl          光滑打印母模（毫米，Z 轴向上，底部在 Z=0），${(st.triangles / 1e6).toFixed(2)}M 个三角面`,
         `${H.name}_mold_pieces.obj/.mtl 按颜色区分的各块模，每块一组，以脱模方向命名`,
         `piece_*.stl                    每块模对应的表面`,

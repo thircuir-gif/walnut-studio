@@ -198,7 +198,7 @@ async function build(params, onProgress = () => {}, signal) {
   const S = { P: SP, F: SF };
   // 5. files
   onProgress('HD: writing the files', 0.82); await chk();
-  const p = r.design.params, name = (p.shape && p.shape !== 'round' ? `walnut_${p.shape}_` : 'walnut_') + (p.texture === 'natural' ? 'natural' : 'maze_' + p.style) + `_seed${p.seed}_${p.parts}pc_${p.fired}mm` + (params.pair ? '_' + 'AB'[params.pairTwin || 0] : '');
+  const p = r.design.params, name = (WMHD.WM && WMHD.WM.BODIES && WMHD.WM.BODIES[p.shape] ? p.shape + '_' + p.texture : (p.shape && p.shape !== 'round' ? `walnut_${p.shape}_` : 'walnut_') + (p.texture === 'natural' ? 'natural' : 'maze_' + p.style)) + `_seed${p.seed}_${p.parts}pc_${p.fired}mm` + (params.pair ? '_' + 'AB'[params.pairTwin || 0] : '');
   const files = [], WM = WMHD.WM;
   // spare (pour funnel) on the seam, owned by the piece that pulls along its axis
   let sp = null, spWarn = '';

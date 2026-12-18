@@ -35,6 +35,22 @@ const DEFAULTS = {
   shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
   texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
 };
+// lunar height map (8-bit equirectangular, centred on 180° longitude), set once by the page
+// Solar system bodies. pole: which axis is north ('y' = the walnut's tip axis; 'z' = the seam is the equator,
+// so the rim becomes the equator, or Saturn's ring). flat = polar flattening. kind: rock (height map or
+// imagined craters), gas (cloud bands), pluto (rules: New Horizons saw only one face).
+const BODIES = {
+  moon:    { pole: 'y', flat: 0,     kind: 'rock', map: true },
+  mercury: { pole: 'z', flat: 0,     kind: 'rock', map: true },
+  venus:   { pole: 'z', flat: 0,     kind: 'rock', map: true },
+  earth:   { pole: 'z', flat: 0,     kind: 'rock', map: true },
+  mars:    { pole: 'z', flat: 0,     kind: 'rock', map: true },
+  jupiter: { pole: 'z', flat: 0.065, kind: 'gas' },
+  saturn:  { pole: 'z', flat: 0.098, kind: 'gas', rings: true },
+  uranus:  { pole: 'z', flat: 0.023, kind: 'gas' },
+  neptune: { pole: 'z', flat: 0.017, kind: 'gas' },
+  pluto:   { pole: 'z', flat: 0,     kind: 'pluto' },
+};
 // classic Chinese walnut shapes. Frame: seam (rim) in the plane z = 0, tip (尖) towards +Y, base towards -Y.
 // a = half-axes [width x, height y, thickness z]; p = squareness (2 = ellipsoid, >2 flatter ends);
 // tip = point at +Y (size, sharpness); taper = narrowing toward the tip; ears = bulge at the seam ends (+/-X);
@@ -135,7 +151,7 @@ const norm = a => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[
 // band gets a 4° crown and the bead becomes a crisp little drop at the edge (a bead's inner side would lock).
 // Returns { f(u), half, start } with u = |arc distance from rim centre| in mm (master); half = total half-width,
 // start = where the shoulder has mostly blended into the walnut (wrinkles may begin fading in)
-function flatRimProfile(W2, H, bead, L, crease) {
+function flatRimProfile(W2, H, bead, L, crease, lines = 0) {
   const bh = Math.max(0, bead), bw = Math.max(0.35, bh * 10 / 3), half = W2 + bw / 2 + L;
   const n = 3001, du = (half + 2) / (n - 1), raw = new Float64Array(2 * n - 1);
   const crown = u => crease ? 0.075 * u : 0;     // keeps every bit of band and shoulder sloping toward its half
@@ -147,6 +163,7 @@ function flatRimProfile(W2, H, bead, L, crease) {
       if (!crease) { const x = (u - W2) / (bw / 2); if (Math.abs(x) < 1) v += bh * Math.cos(Math.PI * x / 2) ** 2; }   // framing bead
       else { const x = Math.min(1, Math.max(0, (u - W2 + bw / 2) / bw)); v += bh * (1 - x * x * (3 - 2 * x)); }       // crisp edge drop
     }
+    if (lines && u < W2) for (const f of [0.42, 0.78]) v -= lines * 0.12 * Math.exp(-(((u - f * W2) / (lines * 0.16)) ** 2));   // ring divisions (Saturn)
     return v; };
   for (let i = 0; i < 2 * n - 1; i++) raw[i] = h((i - (n - 1)) * du);
   const sig = 0.035 / du, kr = Math.ceil(sig * 4), ker = []; let ks = 0;
@@ -168,8 +185,53 @@ function rimProfile(W2, H, crease) {
   return u => { const x = Math.min(u / du, n - 1.001), i = Math.floor(x), f = x - i; return prof[i] * (1 - f) + prof[i + 1] * f; };
 }
 
+// cloud bands of the giants: belts sit lower, zones higher, edges stirred by the wind
+const DEG = Math.PI / 180;
+function gasAt(name, lat, lon, noise) {
+  const L = lat / DEG, cl = Math.cos(lat), px = cl * Math.cos(lon), py = cl * Math.sin(lon), pz = Math.sin(lat);
+  const wob = noise(px * 3 + 1, py * 3, pz * 9, 3), fine = noise(px * 9, py * 9, pz * 22, 2);
+  const band = (c, w, a) => a * Math.exp(-(((L + wob * 2.2 - c) / w) ** 2));
+  const oval = (c0, l0, a0, b0, amp, spin) => { let dl = lon - l0; dl = Math.atan2(Math.sin(dl), Math.cos(dl));
+    const u = dl * Math.cos(c0 * DEG) / (a0 * DEG), v = (lat - c0 * DEG) / (b0 * DEG), rr = Math.hypot(u, v);
+    if (rr > 2.2) return 0; const th = Math.atan2(v, u); return amp * (Math.exp(-rr * rr * 1.6) + 0.18 * Math.cos(3 * (th - spin * rr * 4)) * Math.exp(-((rr - 0.8) ** 2) * 6) - 0.25 * Math.exp(-(((rr - 1.15) / 0.18) ** 2))); };
+  let h = 0;
+  if (name === 'jupiter') {
+    h = 0.35 * band(0, 6, 1) - band(14, 5.5, 1) - band(-14, 5.5, 1) + 0.5 * band(22, 3.5, 1) + 0.5 * band(-21, 3.5, 1) - 0.7 * band(29, 3, 1) - 0.7 * band(-28, 3, 1)
+      - 0.5 * band(37, 2.6, 1) - 0.5 * band(-38, 2.6, 1) - 0.35 * band(45, 2.2, 1) - 0.35 * band(-46, 2.2, 1);
+    h += 0.22 * fine * Math.min(1, Math.abs(L) / 50) ** 2 + 0.08 * fine;                       // mottled poles, festooned belts
+    h += oval(-22, 0, 13, 7, 1.6, 1) + oval(-33, 70 * DEG, 3, 2, 0.6, 0) + oval(-33, -95 * DEG, 3, 2, 0.6, 0) + oval(-41, 150 * DEG, 2.5, 1.8, 0.5, 0);
+  } else if (name === 'saturn') {
+    h = 0.4 * band(0, 9, 1) - 0.6 * band(20, 4, 1) - 0.6 * band(-20, 4, 1) - 0.4 * band(34, 3, 1) - 0.4 * band(-34, 3, 1) - 0.3 * band(48, 2.5, 1) - 0.3 * band(-48, 2.5, 1)
+      - 0.25 * band(60, 2.5, 1) - 0.25 * band(-60, 2.5, 1) + 0.05 * fine;
+    if (L > 70) { const r = 90 - L, hexR = 14 / Math.cos(((((lon + Math.PI / 6) % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3)) - Math.PI / 6);   // the north polar hexagon
+      h += 0.9 * Math.exp(-(((r - hexR) / 1.2) ** 2)) - 0.4 * Math.exp(-((r / 4) ** 2)); }
+  } else if (name === 'uranus') {
+    h = 0.25 * band(-45, 8, 1) - 0.2 * band(-25, 6, 1) + 0.15 * band(30, 6, 1) + 0.03 * fine;
+  } else {     // neptune
+    h = -0.35 * band(-20, 5, 1) + 0.25 * band(-45, 4, 1) - 0.2 * band(25, 5, 1) + 0.05 * fine + oval(-22, 0, 9, 5, -1.2, 1) + oval(-42, 60 * DEG, 2.5, 1.5, 0.6, 0) + oval(-55, -40 * DEG, 3.5, 2, -0.6, 0);
+  }
+  return h;
+}
+// Pluto by rules: cratered highlands, the smooth heart of Sputnik Planitia (lowered plain with
+// faint convection cells), facing the viewer as New Horizons saw it
+function plutoAt(lat, lon, noise, o) {
+  const cl = Math.cos(lat), px = cl * Math.cos(lon), py = cl * Math.sin(lon), pz = Math.sin(lat);
+  let h = 0.18 * noise(px * 3, py * 3, pz * 3, 3) + 0.08 * noise(px * 10, py * 10, pz * 10, 2);
+  // heart: two lobes around 20°N, longitude 0; Sputnik is the western (left) lobe
+  const d = (la, lo) => { let dl = lon - lo; dl = Math.atan2(Math.sin(dl), Math.cos(dl)); return Math.hypot(dl * Math.cos(la), lat - la); };
+  const west = d(22 * DEG, -14 * DEG) / (17 * DEG), east = d(18 * DEG, 14 * DEG) / (16 * DEG), tip = d(-2 * DEG, 0) / (12 * DEG);
+  const heart = Math.min(west, east, tip);
+  const sp = 1 - Math.min(1, Math.max(0, (west - 0.75) / 0.35));           // Sputnik Planitia: low and smooth
+  if (sp > 0) { const cells = Math.abs(noise(px * 14, py * 14, pz * 14, 1)); h = h * (1 - sp) + sp * (-0.9 + 0.12 * Math.min(1, cells * 6)); }
+  const tr = 1 - Math.min(1, Math.max(0, (Math.min(east, tip) - 0.8) / 0.3));   // eastern lobe: smooth bright uplands
+  h = h * (1 - 0.6 * tr) + 0.15 * tr;
+  if (heart > 1.05) { // a sprinkle of craters outside the heart
+    const c = noise(px * 7 + 4, py * 7, pz * 7, 1); h -= 0.35 * Math.max(0, c - 0.35) * 4; }
+  return h;
+}
+
 async function generate(opts, onProgress = () => {}) {
-  const o = { ...DEFAULTS, ...opts }; const signal = o.signal; delete o.signal; const wantHd = !!o.hd; delete o.hd;
+  const o = { ...DEFAULTS, ...opts }; const signal = o.signal; delete o.signal; const BMAP = o.bodyMap || null; delete o.bodyMap; delete o.moonMap; const wantHd = !!o.hd; delete o.hd;
   const chk = async () => { await tick(); if (signal && signal.cancelled) throw new Error('cancelled'); };
   let rnd = mulberry32(o.seed * 9973 + 17); const noise = makeNoise(rnd);
   if (o.twin) rnd = mulberry32(o.seed * 6007 + 331 * o.twin);   // twin B: same body, its own maze
@@ -178,7 +240,7 @@ async function generate(opts, onProgress = () => {}) {
   const CD = o.depth / S, PR = o.width * o.spacing;
   const flatRim = o.rim && o.rimStyle === 'flat';
   const crease = o.rim && o.parts === 4;
-  const FR = flatRim ? flatRimProfile(o.rimWidth / S / 2, o.rimHeight / S, Math.max(0, o.bead ?? 0.15) / S, Math.max(0.5, o.shoulder ?? 2.5) / S, crease) : null;
+  const FR = flatRim ? flatRimProfile(o.rimWidth / S / 2, o.rimHeight / S, Math.max(0, o.bead ?? 0.15) / S, Math.max(0.5, o.shoulder ?? 2.5) / S, crease, o.shape === 'saturn' ? 1 / S : 0) : null;
   const rimHalf = !o.rim ? 0 : flatRim ? FR.half : o.rimWidth / S / 2, rimH = o.rim ? o.rimHeight / S : 0;
   const rimF = flatRim ? FR.f : rimProfile(rimHalf, rimH, crease);
   const rimEdge = flatRim ? FR.start : rimHalf;     // where grooves and wrinkles may begin
@@ -205,7 +267,9 @@ async function generate(opts, onProgress = () => {}) {
     const lean = 0.03 * o.tilt * (x * tiltV[0] + y * tiltV[1] + z * tiltV[2]) ** 2;
     return R0 * (e + tip + ears + lump + lean + 0.03);
   };
+  const BODY = BODIES[o.shape] || null, isMoon = !!BODY;
   const bodyAt = (x, y, z) => {
+    if (BODY) { const c = BODY.pole === 'z' ? z : y; return R0 * 1.03 * (1 - BODY.flat * c * c); }   // a true (or gently flattened) sphere
     if (SH) return classicAt(x, y, z);
     const e = 1 / Math.sqrt((x / ax[0]) ** 2 + (y / ax[1]) ** 2 + (z / ax[2]) ** 2);
     const lump = o.lopsided * (0.045 * noise(x * 1.3 + 5, y * 1.3, z * 1.3, 2) + 0.018 * noise(x * 2.9 + 9, y * 2.9, z * 2.9, 2));
@@ -325,8 +389,9 @@ async function generate(opts, onProgress = () => {}) {
     }
     return { pts: out, under };
   });
-  const natural = o.texture === 'natural';
-  if (natural) { solPaths = []; marks = {}; }
+  const moonSurf = isMoon && o.texture !== 'maze';
+  const natural = o.texture === 'natural' && !isMoon;
+  if (natural || moonSurf) { solPaths = []; marks = {}; }
   // ---- groove depth field (spatial hash) ----
   onProgress('Carving the grooves', 0.3); await chk();
   const maxW = Math.max(...wids), reachU = PR * maxW / R0, cs = reachU, hash = new Map();
@@ -344,6 +409,51 @@ async function generate(opts, onProgress = () => {}) {
     const g = -CD * 0.5 * (1 + Math.cos(Math.PI * Math.min(best, 1)));
     const gk = o.rim ? sstep((Math.abs(zmm[i]) - rimEdge) / 0.35) : 1;
     groove[i] = g * gk;
+  }
+  if (moonSurf) {                   // the moon: real lunar heights (LRO/LROC GLD100) or an imagined cratered surface
+    const RF = o.wrinkle / S, rel = new Float64Array(nv);
+    const M = BMAP && BODY.map ? BMAP : null;
+    // latitude / longitude of a unit direction; longitude 0 faces the viewer, east to the right
+    const LL = BODY.pole === 'z' ? (x, y, z) => [Math.asin(Math.max(-1, Math.min(1, z))), Math.atan2(x, -y)] : (x, y, z) => [Math.asin(Math.max(-1, Math.min(1, y))), Math.atan2(x, z)];
+    if (BODY.kind === 'gas' || BODY.kind === 'pluto') {
+      for (let i = 0; i < nv; i++) { const [lat, lon] = LL(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]); rel[i] = o.shape === 'pluto' ? plutoAt(lat, lon, noise, o) : gasAt(o.shape, lat, lon, noise); if ((i & 32767) === 0) await chk(); }
+    } else if (o.texture === 'real' && M) {
+      // height map: equirectangular, 8-bit, column 0 = longitude 0
+      const sample = (u, v) => { u = ((u % 1) + 1) % 1 * M.w; v = Math.min(M.h - 1.001, Math.max(0, v * M.h - 0.5));
+        const x0 = Math.floor(u - 0.5), fx = u - 0.5 - x0, y0 = Math.floor(v), fy = v - y0, X = i => ((i % M.w) + M.w) % M.w, d = M.data;
+        const a = d[y0 * M.w + X(x0)], b = d[y0 * M.w + X(x0 + 1)], c = d[(y0 + 1) * M.w + X(x0)], e = d[(y0 + 1) * M.w + X(x0 + 1)];
+        return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy; };
+      const blur = Math.max(0.5, 0.18 / S / R0 / (2 * Math.PI) * M.w);   // ~0.18 mm, smooths the 8-bit steps
+      for (let i = 0; i < nv; i++) {
+        const [lat, lon] = LL(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]);
+        const u = (lon - Math.PI) / (2 * Math.PI) + 0.5, v = 0.5 - lat / Math.PI, du = blur / M.w / Math.max(0.15, Math.cos(lat)), dv = blur / M.h;
+        rel[i] = (4 * sample(u, v) + sample(u + du, v) + sample(u - du, v) + sample(u, v + dv) + sample(u, v - dv)) / 8;
+        if ((i & 65535) === 0) await chk();
+      }
+    } else {
+      // imagined moon: maria (smooth low plains) and craters of every size, from the seed
+      const cr = [], rr = mulberry32(o.seed * 4409 + 7 + 97 * (o.twin || 0));
+      const nC = Math.round(420 * (o.foldSize ? 1 / o.foldSize : 1));
+      for (let k = 0; k < nC; k++) { const zz = rr() * 2 - 1, ph = rr() * Math.PI * 2, q = Math.sqrt(1 - zz * zz);
+        const r = 0.025 * Math.pow(1 - rr(), -0.62); if (r > 0.42) continue; cr.push([q * Math.cos(ph), zz, q * Math.sin(ph), r, rr()]); }
+      cr.sort((a, b) => b[3] - a[3]);
+      for (let i = 0; i < nv; i++) {
+        const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2];
+        const mare = noise(x * 1.1 + 3.3, y * 1.1, z * 1.1, 3), lowland = sstep((mare - 0.0) / 0.45);
+        let h = -0.4 * lowland + 0.12 * noise(x * 4, y * 4, z * 4, 3) * (1 - 0.7 * lowland);
+        for (const [cx, cy, cz, r, t] of cr) { const d = Math.acos(Math.max(-1, Math.min(1, x * cx + y * cy + z * cz))) / r; if (d > 2.2) continue;
+          const dep = 0.55 * Math.pow(r / 0.1, 0.55);
+          if (d < 1) { let bowl = -dep * (1 - d * d); if (r > 0.12) bowl = Math.max(bowl, -dep * 0.62); if (r > 0.07 && r < 0.2) bowl += dep * 0.35 * Math.exp(-((d / 0.18) ** 2));
+            h = h * (0.35 + 0.65 * d * d) + bowl; }
+          h += dep * 0.32 * Math.exp(-(((d - 1) / 0.16) ** 2)) + (d > 1 ? dep * 0.08 * Math.exp(-(d - 1) * 2.2) * (0.6 + 0.4 * t) : 0); }
+        rel[i] = h; if ((i & 16383) === 0) await chk();
+      }
+    }
+    const sorted = Float64Array.from(rel).sort(), q = t => sorted[Math.floor(t * (nv - 1))], med = q(0.5), span = q(0.998) - q(0.002) || 1;
+    for (let i = 0; i < nv; i++) {
+      const ua = Math.abs(zmm[i]), em = o.rim ? sstep((ua - (rimEdge + 0.05)) / (flatRim ? Math.max(0.3, rimHalf - rimEdge) : 0.30)) : 1;
+      groove[i] = RF * Math.max(-0.62, Math.min(0.62, (rel[i] - med) / span)) * em;
+    }
   }
   if (natural) {                    // natural walnut folds instead of the maze
     const fold0 = SH ? SH.fold : [1.75, 0.08], fold = [fold0[0] / (o.foldSize || 1), fold0[1]], RF = o.wrinkle / S;
@@ -606,6 +716,6 @@ function natches(r, opts = {}) {
 function natchKnob() {
   return lathe([0, 0, 0], [0, 0, 1], [[-7, 0.01], [-7, 7.5], [-4.5, 7.5], [-4, 5.5], [0, 5.5], [0, 6], [2.5, 5.6], [4.2, 4.2], [5.2, 2.6], [5.6, 0.01]], 64);
 }
-return { generate, toSTL, DEFAULTS, SHAPES, spare, natches, natchKnob, lathe, SPARE_SPOTS };
+return { generate, toSTL, DEFAULTS, SHAPES, BODIES, spare, natches, natchKnob, lathe, SPARE_SPOTS };
 })();
 if (typeof module !== 'undefined') module.exports = WM;

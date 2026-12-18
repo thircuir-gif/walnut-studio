@@ -1,6 +1,6 @@
 # Walnut studio
 
-A generator for porcelain walnuts, either round maze balls carved with a single-route labyrinth or classic Chinese walnuts (文玩核桃) with natural wrinkles, designed for **3D printing a master and slip-casting it in a 4- or 6-piece plaster mold with no undercuts**.
+A generator for porcelain walnuts, mazes, the moon and the planets: round maze balls carved with a single-route labyrinth, classic Chinese walnuts (文玩核桃) with natural wrinkles, and the Moon, Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune and Pluto, designed for **3D printing a master and slip-casting it in a 4- or 6-piece plaster mold with no undercuts**.
 
 **Open the tool:** https://thircuir-gif.github.io/walnut-studio/
 
@@ -13,10 +13,12 @@ A generator for porcelain walnuts, either round maze balls carved with a single-
 - **Grows a maze on a sphere.** Each half of the walnut gets a perfect maze, meaning exactly one path between any two points. With the default route, you enter at the rim on the top half, wind across it, pass under the rim, wind across the bottom half and exit at the rim.
 - **Shapes a walnut around it.** You set roundness, lumps and irregularity, and lean. There's an optional clean rim at the seam, ready for painting: by default a flat band framed by a tiny bead, with the walnut curving softly into it, with a corridor running right beside it behind a thin wall.
 - **Makes it castable.** Every surface is assigned to one of six plaster mold pieces. Groove depth is softened only where a piece couldn't release otherwise, until every face has the minimum draft toward its piece and nothing is hidden from its pull direction.
+- **Moon and planets.** Real heights for the Moon, Mercury, Venus, Earth and Mars (NASA, USGS and NOAA data, see `maps/SOURCES.md`); cloud bands and storms for the giants; Saturn's rim plays its rings; Pluto's heart faces you. All at 42 mm fired, all 6-piece mold-safe.
 - **Classic Chinese shapes.** 狮子头 lion head, 虎头 tiger head, 官帽 official's hat, 鸡心 chicken heart and 灯笼 lantern, with natural wrinkles or with the maze. Tip up, seam all round.
 - **Matched pairs (对).** Mirror twins, or the same shape with their own wrinkles and a "How alike" slider from near-identical to the same family. Built and saved together.
 - **Spare and natches.** A tapered pour funnel on the rim, placed where one piece pulls straight out; two off-centre natch spots per parting face, plus a printable natch knob.
 - **One-button HD build.** In the browser, no install: a smooth print master, every face checked for draft and every pull path tested, the mold kit and a guide sheet, in one zip.
+- **Quiet interface.** Dark, typewriter type; the main controls up front, rim, body, size and mold folded into Atelier.
 - **English / 中文.** A switch under the title; the choice is remembered. The HD kit's README comes in both languages.
 - **Shows the solution.** The solution corridor can be painted in cobalt, with an animated trail running from the entry to the exit.
 
@@ -106,5 +108,7 @@ The tool runs from the repository root. In **Settings → Pages**, set *Build an
 - **注浆口与定位榫：** 注浆口做在边上；每个分模面两个定位榫，并附可打印的定位榫。
 - **一键高清：** 在浏览器里生成光滑打印母模、各块模、分模线和说明图，打包成一个 zip；README 为中英双语。
 - **语言：** 标题下方的按钮可在 English / 中文 之间切换。
+
+- **月球与行星：** 月球、水星、金星、地球、火星使用真实高程数据；木星、土星、天王星、海王星和冥王星按规则生成；土星的边化作土星环。
 
 在线使用：https://thircuir-gif.github.io/walnut-studio/

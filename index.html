@@ -3,51 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Walnut maze generator</title>
-<meta name="claude:search" content="A studio tool that generates a walnut-shaped sphere carved with a single-route labyrinth, ready for 3D printing and porcelain slip casting. Sliders shape the maze, the walnut body and the rim; the walnut is softened automatically so a 4- or 6-piece plaster mold releases with no undercuts. It shows a live 3D preview, colours the mold pieces, and saves an STL and a design file for the production script.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<title>Walnut studio</title>
+<meta name="claude:search" content="A studio tool for porcelain walnuts and moons: maze balls, classic Chinese walnuts (lion head, tiger head, official's hat, heart, lantern) and the moon, shaped for 3D-printed masters and 6-piece plaster slip-casting molds with no undercuts. Live 3D preview, mold pieces, spare and natches, one-button HD print and mold kit. English and Chinese.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@5.3.1/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@5.3.1/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.3.2/400.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#16191b);--panel:light-dark(#fbfaf7,#1d2124);--ink:light-dark(#191c1e,#ecebe6);--mute:light-dark(#5d6266,#a3a8ab);--line:light-dark(#dcd8cf,#30363a);--stage:#101416;--acc:light-dark(#2547b5,#7d9cff);--ok:light-dark(#1f7a4d,#6fd3a0);--warn:light-dark(#a4470f,#ffae73)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{
+  color-scheme:dark;
+  --stage:#161514; --pool:#22201d; --panel:#1b1a18; --line:#2f2d2a; --line-2:#3d3a36;
+  --ink:#e7e3db; --mute:#8f8a82; --faint:#5f5b55;
+  --ok:#a9bdb0; --warn:#c9917f;
+  --mono:"Courier Prime","Courier New",Courier,"Noto Serif SC","Songti SC",serif;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
-h1,h2{margin:0;line-height:1.1}
+html,body{height:100%}
+body{margin:0;background:var(--stage);color:var(--ink);font:14px/1.55 var(--mono);overflow-x:clip;-webkit-font-smoothing:antialiased}
+:lang(zh-CN) body{font-size:14px;letter-spacing:.02em}
+h1,h2{margin:0;font-weight:400}
 button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+::selection{background:#e7e3db33}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:100vh}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:100vh}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
-.stage{position:relative;background:var(--stage);display:flex;flex-direction:column;min-height:100vh}
+.stage{position:relative;display:flex;flex-direction:column;min-height:100vh;background:radial-gradient(ellipse 60% 55% at 50% 46%,var(--pool),var(--stage) 72%)}
 .vp{position:relative;flex:1;min-height:62vh}
-@media(max-width:900px){.stage{min-height:0}.vp{min-height:56vh}.hud{position:static!important;padding:4px 16px 16px}.stat{min-width:0;padding:6px 10px}.stat b{font-size:18px}}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.title{position:absolute;left:24px;top:20px;right:24px;color:#ecebe6;pointer-events:none}
-.title h1{font-size:clamp(28px,3.4vw,44px);font-weight:700;letter-spacing:-.01em}
-.title p{margin:6px 0 0;color:#a9b0b4;font-size:15px;max-width:46ch}
-.hud{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;color:#ecebe6}
-.stats{display:flex;flex-wrap:wrap;gap:8px}
-.stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 12px;min-width:108px}
-.stat b{display:block;font-size:22px;font-weight:600;line-height:1.1}
-.stat span{font-size:13px;color:#a9b0b4}
-.stat.good b{color:#7fe0aa}.stat.bad b{color:#ffb37d}
-.seg{display:flex;background:rgba(255,255,255,.08);border-radius:10px;padding:3px}
-.seg button{border:0;background:none;color:#cfd4d6;padding:9px 14px;border-radius:8px;min-height:40px;cursor:pointer}
-.seg button[aria-pressed=true]{background:#ecebe6;color:#101416}
-.prog{position:absolute;left:0;right:0;top:0;height:3px;opacity:0}
+.title{position:absolute;left:var(--s6);top:28px;pointer-events:none;display:grid;gap:6px}
+.title h1{font-size:15px;letter-spacing:.04em}
+.title p{margin:0;color:var(--mute);font-size:13px;max-width:44ch}
+.lang{position:absolute;top:24px;right:var(--s6);z-index:5;border:0;background:none;padding:6px 0;cursor:pointer;color:var(--mute);font-size:13px}
+.lang:hover{color:var(--ink)}
+.hud{position:absolute;left:var(--s6);right:var(--s6);bottom:28px;display:flex;flex-wrap:wrap;gap:var(--s4) var(--s6);align-items:flex-end;justify-content:space-between}
+.stats{display:grid;grid-template-columns:auto auto;gap:2px var(--s4);font-size:13px}
+.stat{display:contents}
+.stat b{font-weight:400;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+.stat span{color:var(--mute)}
+.stat.good b{color:var(--ok)}.stat.bad b{color:var(--warn)}
+.seg{display:flex;gap:var(--s5)}
+.seg button{border:0;background:none;color:var(--mute);padding:6px 0;cursor:pointer;font-size:13px;border-bottom:1px solid transparent}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.seg button:disabled{color:var(--faint);cursor:default}
+.prog{position:absolute;left:0;right:0;top:0;height:1px;opacity:0;transition:opacity .3s}
 .prog.on{opacity:1}
-.prog i{display:block;height:100%;width:0;background:#7d9cff;transition:width .2s}
-.chip{position:absolute;right:16px;top:20px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#cfd4d6;border-radius:20px;padding:6px 12px;font-size:14px}
+.prog i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
+.chip{position:absolute;left:50%;top:28px;transform:translateX(-50%);color:var(--mute);font-size:12px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
 .chip:empty{display:none}
+@media(max-width:900px){.stage{min-height:0}.vp{min-height:58vh}.hud{position:static;padding:var(--s4) var(--s5) var(--s5)}.title{left:var(--s5)}.lang{right:var(--s5)}.chip{display:none}}
 </style>
 <div class="app">
 <section class="stage" aria-label="3D preview">
  <div class="vp" id="vp">
   <canvas id="view"></canvas>
-  <div class="title"><h1>Walnut studio</h1><p>Maze balls and classic Chinese walnuts, softened until the plaster mold lets go.</p><button type="button" id="lang" class="lang" aria-label="切换到中文">中文</button></div>
+  <div class="title"><h1>Walnut studio</h1><p>Porcelain walnuts, mazes, the moon and the planets, shaped for a six-piece plaster mold.</p></div>
+  <button type="button" id="lang" class="lang" aria-label="切换到中文">中文</button>
   <div class="prog" id="prog"><i id="busyBar"></i></div><div class="chip" id="chip" role="status"></div>
  </div>
   <div class="hud">
@@ -56,67 +72,106 @@ button,select,input{font:inherit;color:inherit}
   </div>
 </section>
 <style>
-.panel{background:var(--panel);border-left:1px solid var(--line);padding:20px 20px 28px;display:flex;flex-direction:column;gap:18px;max-height:100vh;overflow-y:auto}
-@media(max-width:900px){.panel{border-left:0;max-height:none}}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.btn{min-height:46px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:600;padding:0 14px}
-.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
-.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.btn:disabled{opacity:.5;cursor:default}
-fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:14px 0 0;display:grid;gap:12px}
-legend{font-weight:700;font-size:17px;padding:0 0 4px}
-.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
-.row label{font-size:15px}
-.row output{font-variant-numeric:tabular-nums;color:var(--mute);font-size:15px}
-.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
-select,input[type=number]{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.pair label{display:grid;gap:4px;font-size:15px}
-.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
-.chk input{width:22px;height:22px;accent-color:var(--acc)}
-.presets{display:flex;flex-wrap:wrap;gap:8px}
-.presets button{min-height:40px;border-radius:20px;border:1px solid var(--line);background:transparent;padding:0 14px;cursor:pointer;font-size:15px}
-.note{font-size:14px;color:var(--mute);margin:0}
-#msg{font-size:14px;min-height:1.4em;margin:0}
-.btn.hd{width:100%;min-height:52px;font-size:17px}
-#hdOut{font-size:14px;min-height:1.4em;margin:0}#hdOut.good{color:var(--ok)}#hdOut.bad{color:var(--warn)}
-fieldset[hidden],label[hidden],.row[hidden]{display:none}
-.lang{position:relative;pointer-events:auto;margin-top:10px;z-index:5;min-height:36px;min-width:56px;padding:0 14px;border-radius:18px;border:1px solid rgba(255,255,255,.35);background:rgba(16,20,22,.6);color:#fff;font-size:15px;cursor:pointer}
-.lang:hover{background:rgba(255,255,255,.12)}
-.actions.undo{grid-template-columns:1fr 1fr 1.6fr}.actions.undo .btn{min-height:38px;font-size:14px}
-.lib{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.lib .card{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#111418;cursor:pointer;padding:0;text-align:left}
+.panel{background:var(--panel);border-left:1px solid var(--line);padding:28px 28px 40px;display:flex;flex-direction:column;gap:var(--s5);max-height:100vh;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+@media(max-width:900px){.panel{border-left:0;border-top:1px solid var(--line);max-height:none}}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2) var(--s4)}
+.btn{min-height:40px;border:1px solid var(--line-2);background:transparent;cursor:pointer;padding:0 var(--s4);color:var(--ink);transition:border-color .15s,background .15s}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn:disabled{color:var(--faint);border-color:var(--line);cursor:default}
+.link{border:0;background:none;padding:4px 0;cursor:pointer;color:var(--mute);font-size:13px}
+.link:hover:not(:disabled){color:var(--ink)}
+.link:disabled{color:var(--faint);cursor:default}
+.top .btn{flex:1 1 auto}
+.top .links{display:flex;gap:var(--s4);flex-basis:100%}
+.top .links #libSave{margin-left:auto}
+.presets{display:flex;flex-wrap:wrap;gap:6px var(--s4)}
+.presets button{border:0;border-bottom:1px solid var(--line-2);background:none;padding:2px 0;cursor:pointer;color:var(--mute);font-size:13px}
+.presets button:hover{color:var(--ink);border-bottom-color:var(--ink)}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:var(--s4) 0 0;display:grid;gap:var(--s3)}
+legend{float:left;width:100%;font-size:13px;color:var(--mute);padding:0;margin:0 0 var(--s1)}
+legend+*{clear:both}
+label{font-size:13px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--s3);align-items:baseline}
+.row label{color:var(--ink)}
+.row output{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px}
+input[type=range]{grid-column:1/-1;width:100%;height:22px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--line-2)}
+input[type=range]::-moz-range-track{height:1px;background:var(--line-2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;margin-top:-4px;background:var(--ink);border:0;border-radius:50%}
+input[type=range]::-moz-range-thumb{width:9px;height:9px;background:var(--ink);border:0;border-radius:50%}
+input[type=range]:disabled{opacity:.35}
+select,input[type=number]{width:100%;min-height:36px;border:0;border-bottom:1px solid var(--line-2);border-radius:0;background:transparent;padding:0 18px 0 0;font-size:14px;-webkit-appearance:none;appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 8px) 55%,calc(100% - 4px) 55%;background-size:4px 4px;background-repeat:no-repeat;cursor:pointer}
+select option{background:var(--panel);color:var(--ink)}
+select:hover,input[type=number]:hover{border-bottom-color:var(--mute)}
+select:disabled{color:var(--mute);background-image:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3) var(--s4)}
+.pair label,fieldset>label:not(.chk){display:grid;gap:2px;color:var(--mute)}
+.pair label select,.pair label input,fieldset>label:not(.chk) select,fieldset>label:not(.chk) input{color:var(--ink)}
+.chk{display:flex;gap:var(--s3);align-items:center;min-height:32px;cursor:pointer}
+.chk input{-webkit-appearance:none;appearance:none;width:13px;height:13px;border:1px solid var(--mute);margin:0;flex:none;display:grid;place-content:center;cursor:pointer}
+.chk input:checked::after{content:"";width:7px;height:7px;background:var(--ink)}
+.note{font-size:12px;line-height:1.6;color:var(--mute);margin:0}
+#moonNote{border-left:1px solid var(--line-2);padding-left:var(--s3)}
+#msg,#hdOut{font-size:12px;line-height:1.6;min-height:1.6em;margin:0;color:var(--mute)}
+#hdOut.good{color:var(--ok)}#hdOut.bad{color:var(--warn)}
+.save .btn.hd{width:100%;min-height:48px;background:var(--ink);border-color:var(--ink);color:var(--stage);font-weight:700}
+.save .btn.hd:hover:not(:disabled){background:#fff;border-color:#fff}
+.save .btn.hd:disabled{background:transparent;color:var(--faint);border-color:var(--line)}
+.save .files{display:flex;gap:var(--s4)}
+details.atelier{border-top:1px solid var(--line);padding-top:var(--s4);display:block}
+details.atelier>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);color:var(--ink);font-size:14px;min-height:28px}
+details.atelier>summary::-webkit-details-marker{display:none}
+details.atelier>summary::after{content:"+";color:var(--mute)}
+details.atelier[open]>summary::after{content:"−"}
+details.atelier>summary small{color:var(--mute);font-size:12px;margin-right:auto}
+details.atelier .inner{display:flex;flex-direction:column;gap:var(--s5);padding-top:var(--s4)}
+details.atelier fieldset{border-top-style:dotted}
+fieldset[hidden],label[hidden],.row[hidden],p[hidden]{display:none}
+.lib{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
+.lib .card{position:relative;border:1px solid var(--line);overflow:hidden;background:var(--stage);cursor:pointer;padding:0;text-align:left}
+.lib .card:hover{border-color:var(--mute)}
 .lib .card img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
-.lib .card span{display:block;font-size:12px;line-height:1.3;padding:4px 6px;background:var(--panel,#faf9f6);color:var(--ink,#222)}
-.lib .card .del{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:13px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:26px;cursor:pointer}
-.seg button:disabled{opacity:.35;cursor:default}
-details{border-top:1px solid var(--line);padding-top:12px}
-summary{cursor:pointer;font-weight:700;min-height:32px}
-code{font-size:13px;background:var(--bg);padding:2px 5px;border-radius:4px}
-pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;overflow-x:auto}
+.lib .card span{display:block;font-size:11px;line-height:1.3;padding:4px 6px;color:var(--mute)}
+.lib .card .del{position:absolute;top:2px;right:2px;width:22px;height:22px;border:0;background:none;color:var(--mute);font-size:14px;line-height:22px;cursor:pointer}
+.lib .card .del:hover{color:var(--ink)}
+code{font-size:12px}
 </style>
 <aside class="panel" aria-label="Controls">
-  <div class="actions">
-    <button class="btn primary" id="gen">Rebuild</button>
-    <button class="btn" id="newMaze">New walnut</button>
-  </div>
-  <div class="actions undo">
-    <button class="btn" id="undo" disabled title="Undo (Ctrl/Cmd+Z)">Undo</button>
-    <button class="btn" id="redo" disabled title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
-    <button class="btn" id="libSave">Save to library</button>
+  <div class="top">
+    <button class="btn" id="newMaze">New variation</button>
+    <button class="btn" id="gen">Rebuild</button>
+    <div class="links">
+      <button class="link" id="undo" disabled title="Undo (Ctrl/Cmd+Z)">Undo</button>
+      <button class="link" id="redo" disabled title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+      <button class="link" id="libSave">Save to library</button>
+    </div>
   </div>
   <div class="presets" aria-label="Presets" id="presets"></div>
 
-  <fieldset><legend>Walnut</legend>
+  <fieldset><legend>Form</legend>
     <div class="pair">
       <label>Shape<select id="shape">
-        <option value="round">Round maze ball</option>
+        <optgroup label="Walnuts">
         <option value="lion">狮子头 Lion head</option>
         <option value="tiger">虎头 Tiger head</option>
         <option value="hat">官帽 Official's hat</option>
         <option value="heart">鸡心 Chicken heart</option>
-        <option value="lantern">灯笼 Lantern</option></select></label>
-      <label>Surface<select id="texture"><option value="maze">Maze</option><option value="natural">Natural wrinkles</option></select></label>
+        <option value="lantern">灯笼 Lantern</option></optgroup>
+        <optgroup label="Maze">
+        <option value="round" selected>Round maze ball</option></optgroup>
+        <optgroup label="Moon and planets">
+        <option value="moon">月 Moon</option>
+        <option value="mercury">水星 Mercury</option>
+        <option value="venus">金星 Venus</option>
+        <option value="earth">地球 Earth</option>
+        <option value="mars">火星 Mars</option>
+        <option value="jupiter">木星 Jupiter</option>
+        <option value="saturn">土星 Saturn</option>
+        <option value="uranus">天王星 Uranus</option>
+        <option value="neptune">海王星 Neptune</option>
+        <option value="pluto">冥王星 Pluto</option></optgroup></select></label>
+      <label>Surface<select id="texture"><option value="maze">Maze</option><option value="natural">Natural wrinkles</option><option value="real">Real heights (NASA)</option><option value="imagined">Imagined</option><option value="bands">Cloud bands</option></select></label>
     </div>
     <label>Seed<input type="number" id="seed" min="1" max="999999" step="1" value="7"></label>
     <label class="chk"><input type="checkbox" id="pair">Matched pair (对): two walnuts</label>
@@ -124,9 +179,10 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
     <div class="row" id="similarRow"><label for="similar">How alike</label><output id="o_similar"></output><input type="range" id="similar" min="0" max="1" step="0.05" value="0.35"></div>
   </fieldset>
 
-  <fieldset id="fsWrinkle"><legend>Wrinkles</legend>
-    <div class="row"><label for="wrinkle">Wrinkle depth, fired</label><output id="o_wrinkle"></output><input type="range" id="wrinkle" min="0.8" max="3.2" step="0.05" value="2.5"></div>
-    <div class="row"><label for="foldSize">Wrinkle size</label><output id="o_foldSize"></output><input type="range" id="foldSize" min="0.6" max="1.6" step="0.05" value="1"></div>
+  <p class="note" id="moonNote" hidden></p>
+  <fieldset id="fsWrinkle"><legend id="wrLegend">Wrinkles</legend>
+    <div class="row"><label for="wrinkle" id="wrLab">Wrinkle depth, fired</label><output id="o_wrinkle"></output><input type="range" id="wrinkle" min="0.4" max="3.2" step="0.05" value="2.5"></div>
+    <div class="row"><label for="foldSize" id="fsLab">Wrinkle size</label><output id="o_foldSize"></output><input type="range" id="foldSize" min="0.6" max="1.6" step="0.05" value="1"></div>
   </fieldset>
 
   <fieldset id="fsMaze"><legend>Maze</legend>
@@ -137,12 +193,9 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
     <div class="row"><label for="wobble">Hand-drawn waver</label><output id="o_wobble"></output><input type="range" id="wobble" min="0" max="0.45" step="0.01" value="0.15"></div>
   </fieldset>
 
-  <fieldset><legend>Walnut body</legend>
-    <div class="row"><label for="roundness">Roundness</label><output id="o_roundness"></output><input type="range" id="roundness" min="0" max="1" step="0.05" value="0.6"></div>
-    <div class="row"><label for="lopsided">Lumps and irregularity</label><output id="o_lopsided"></output><input type="range" id="lopsided" min="0" max="1.6" step="0.05" value="0.5"></div>
-    <div class="row"><label for="tilt">Lean</label><output id="o_tilt"></output><input type="range" id="tilt" min="0" max="1" step="0.05" value="0.3"></div>
-  </fieldset>
-
+  <details class="atelier" id="atelier">
+    <summary><span>Atelier</span><small>Rim, body, size, mold</small></summary>
+    <div class="inner">
   <fieldset><legend>Rim and route</legend>
     <label class="chk"><input type="checkbox" id="rim" checked>Clean rim at the seam, for painting</label>
     <label id="rimStyleL">Rim shape<select id="rimStyle"><option value="flat">Flat top, framed</option><option value="round">Round</option></select></label>
@@ -151,6 +204,12 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
     <div class="row flatRow"><label for="bead">Frame bead, fired</label><output id="o_bead"></output><input type="range" id="bead" min="0" max="0.5" step="0.01" value="0.15"></div>
     <div class="row flatRow"><label for="shoulder">Curve into the band, fired</label><output id="o_shoulder"></output><input type="range" id="shoulder" min="0.8" max="5" step="0.1" value="2.5"></div>
     <label id="routeL">Route<select id="route"><option value="tunnel">One route: entry on top, under the rim, exit below</option><option value="two">Two mazes: one per half</option></select></label>
+  </fieldset>
+
+  <fieldset id="fsBody"><legend>Walnut body</legend>
+    <div class="row"><label for="roundness">Roundness</label><output id="o_roundness"></output><input type="range" id="roundness" min="0" max="1" step="0.05" value="0.6"></div>
+    <div class="row"><label for="lopsided">Lumps and irregularity</label><output id="o_lopsided"></output><input type="range" id="lopsided" min="0" max="1.6" step="0.05" value="0.5"></div>
+    <div class="row"><label for="tilt">Lean</label><output id="o_tilt"></output><input type="range" id="tilt" min="0" max="1" step="0.05" value="0.3"></div>
   </fieldset>
 
   <fieldset><legend>Size and mold</legend>
@@ -169,19 +228,21 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
     <div class="row spareRow"><label for="spareLen">Funnel length, fired</label><output id="o_spareLen"></output><input type="range" id="spareLen" min="6" max="24" step="1" value="12"></div>
     <label>Preview detail<select id="res"><option value="110">Standard</option><option value="150">Fine (slower)</option></select></label>
   </fieldset>
+    </div>
+  </details>
 
   <fieldset id="fsLib"><legend>Library</legend>
     <p class="note" id="libNote">Designs you save are kept in this browser. Click one to bring it back.</p>
     <div class="lib" id="lib"></div>
   </fieldset>
 
-  <fieldset><legend>Save</legend>
-    <button class="btn primary hd" id="buildHD" disabled>Build HD (print + mold kit)</button>
+  <fieldset class="save"><legend>Print and mold</legend>
+    <button class="btn hd" id="buildHD" disabled>Build HD (print + mold kit)</button>
     <p id="hdOut" role="status" aria-live="polite"></p>
     <p class="note">One press builds this exact walnut in full detail: a smooth print master with its spare, every face checked for draft and every pull path tested, then the mold pieces, parting lines, natch positions with a printable natch knob, and a guide sheet, all in one zip. It takes about one to two minutes, a matched pair about twice that; keep the page open while it works.</p>
-    <div class="actions">
-      <button class="btn" id="saveDesign" disabled>Design file</button>
-      <button class="btn" id="saveStl" disabled>Preview STL</button>
+    <div class="files">
+      <button class="link" id="saveDesign" disabled>Design file</button>
+      <button class="link" id="saveStl" disabled>Preview STL</button>
     </div>
     <p id="msg" role="status"></p>
   </fieldset>
