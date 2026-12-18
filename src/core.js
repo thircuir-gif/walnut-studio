@@ -31,6 +31,19 @@ const DEFAULTS = {
   rim: true, rimWidth: 2.0, rimHeight: 0.8,       // mm fired
   route: 'tunnel',                                 // 'tunnel' | 'two'
   parts: 6, draft: 3.0, res: 110,
+  shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
+  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
+};
+// classic Chinese walnut shapes. Frame: seam (rim) in the plane z = 0, tip (尖) towards +Y, base towards -Y.
+// a = half-axes [width x, height y, thickness z]; p = squareness (2 = ellipsoid, >2 flatter ends);
+// tip = point at +Y (size, sharpness); taper = narrowing toward the tip; ears = bulge at the seam ends (+/-X);
+// fold = wrinkle scale and softness of the crests
+const SHAPES = {
+  lion:    { a: [1.00, 0.93, 0.98], p: 2.0, tip: [0.022, 0.035], taper: 0.00, base: 0.06, ears: 0.00, fold: [1.75, 0.080] },
+  tiger:   { a: [0.95, 1.05, 0.94], p: 2.0, tip: [0.055, 0.030], taper: 0.10, base: 0.02, ears: 0.00, fold: [1.95, 0.050] },
+  hat:     { a: [1.07, 0.90, 0.88], p: 2.3, tip: [0.020, 0.040], taper: 0.00, base: 0.03, ears: 0.06, fold: [1.80, 0.070] },
+  heart:   { a: [0.92, 1.06, 0.94], p: 2.0, tip: [0.075, 0.025], taper: 0.22, base: 0.05, ears: 0.00, fold: [1.85, 0.065] },
+  lantern: { a: [0.88, 1.13, 0.90], p: 3.0, tip: [0.025, 0.030], taper: 0.00, base: 0.00, ears: 0.00, fold: [1.90, 0.070] },
 };
 
 // ---------- cube-sphere mesh ----------
@@ -128,9 +141,10 @@ function rimProfile(W2, H, crease) {
 }
 
 async function generate(opts, onProgress = () => {}) {
-  const o = { ...DEFAULTS, ...opts }; const signal = o.signal; delete o.signal;
+  const o = { ...DEFAULTS, ...opts }; const signal = o.signal; delete o.signal; const wantHd = !!o.hd; delete o.hd;
   const chk = async () => { await tick(); if (signal && signal.cancelled) throw new Error('cancelled'); };
-  const rnd = mulberry32(o.seed * 9973 + 17), noise = makeNoise(rnd);
+  let rnd = mulberry32(o.seed * 9973 + 17); const noise = makeNoise(rnd);
+  if (o.twin) rnd = mulberry32(o.seed * 6007 + 331 * o.twin);   // twin B: same body, its own maze
   const S = 1 - o.shrink / 100, target = o.fired / S;
   const R0 = target / 2 * 0.93;
   const CD = o.depth / S, PR = o.width * o.spacing;
@@ -144,7 +158,24 @@ async function generate(opts, onProgress = () => {}) {
   const rr = 1 - o.roundness;
   const ax = [1, 1 - 0.05 * rr, 1 - 0.14 * rr];
   const tiltV = norm([0.25 * o.tilt, -0.15 * o.tilt, 1]);
+  const SH = SHAPES[o.shape] || null;
+  const tw = o.twin ? makeNoise(mulberry32(o.seed * 7919 + 101 * o.twin)) : null;
+  const tipD = norm([0.08, 1, -0.05]);
+  const classicAt = (x, y, z) => {
+    const [a, b, c] = SH.a, q = SH.p;
+    const yy = y * (1 + SH.base * Math.max(0, -y));                     // broader base
+    const tp = 1 - SH.taper * Math.max(0, y) ** 2;                       // narrower toward the tip
+    const xr = x / (a * tp), zr = z / (c * tp), yr = yy / b;
+    const e = Math.pow(Math.pow(xr * xr + zr * zr, q / 2) + Math.pow(Math.abs(yr), q), -1 / q);
+    const tip = SH.tip[0] * Math.exp(-(1 - (x * tipD[0] + y * tipD[1] + z * tipD[2])) / SH.tip[1]);
+    const ears = SH.ears * Math.pow(Math.abs(x), 6);
+    let lump = o.lopsided * (0.03 * noise(x * 1.2 + 5, y * 1.2, z * 1.2, 2) + 0.012 * noise(x * 2.6 + 9, y * 2.6, z * 2.6, 2));
+    if (tw) lump += o.lopsided * 0.008 * tw(x * 1.4, y * 1.4, z * 1.4, 2);   // twins: same shape, a breath apart
+    const lean = 0.03 * o.tilt * (x * tiltV[0] + y * tiltV[1] + z * tiltV[2]) ** 2;
+    return R0 * (e + tip + ears + lump + lean + 0.03);
+  };
   const bodyAt = (x, y, z) => {
+    if (SH) return classicAt(x, y, z);
     const e = 1 / Math.sqrt((x / ax[0]) ** 2 + (y / ax[1]) ** 2 + (z / ax[2]) ** 2);
     const lump = o.lopsided * (0.045 * noise(x * 1.3 + 5, y * 1.3, z * 1.3, 2) + 0.018 * noise(x * 2.9 + 9, y * 2.9, z * 2.9, 2));
     const lean = 0.03 * o.tilt * (x * tiltV[0] + y * tiltV[1] + z * tiltV[2]) ** 2;
@@ -241,7 +272,7 @@ async function generate(opts, onProgress = () => {}) {
     const k = dot(d, v); return norm([v[0] + a * (d[0] - k * v[0]), v[1] + a * (d[1] - k * v[1]), v[2] + a * (d[2] - k * v[2])]); };
   for (let i = 0; i < pts.length; i += 3) { const n2 = wob([pts[i], pts[i + 1], pts[i + 2]]); pts[i] = n2[0]; pts[i + 1] = n2[1]; pts[i + 2] = n2[2]; }
   // ---- solution centrelines (ordered), following the same curves as the corridors ----
-  const solPaths = solSeqs.map(seq => {
+  let solPaths = solSeqs.map(seq => {
     const out = [], under = [];
     const P3 = q => (typeof q === 'number' ? C[q] : q);
     const isCell = q => typeof q === 'number';
@@ -257,6 +288,8 @@ async function generate(opts, onProgress = () => {}) {
     }
     return { pts: out, under };
   });
+  const natural = o.texture === 'natural';
+  if (natural) { solPaths = []; marks = {}; }
   // ---- groove depth field (spatial hash) ----
   onProgress('Carving the grooves', 0.3); await chk();
   const maxW = Math.max(...wids), reachU = PR * maxW / R0, cs = reachU, hash = new Map();
@@ -274,6 +307,32 @@ async function generate(opts, onProgress = () => {}) {
     const g = -CD * 0.5 * (1 + Math.cos(Math.PI * Math.min(best, 1)));
     const gk = o.rim ? sstep((Math.abs(zmm[i]) - rimHalf) / 0.35) : 1;
     groove[i] = g * gk;
+  }
+  if (natural) {                    // natural walnut folds instead of the maze
+    const fold0 = SH ? SH.fold : [1.75, 0.08], fold = [fold0[0] / (o.foldSize || 1), fold0[1]], nz = tw || noise, RF = o.wrinkle / S;
+    const ridgedSoft = (x, y, z) => { let s = 0, a = 1, f = 1, ws = 0, prev = 1;
+      for (let i = 0; i < 2; i++) { const v = nz(x * f + i * 31.7, y * f, z * f, 1) * 1.7; let n = Math.max(0, 1 - Math.sqrt(v * v + fold[1])) ** 1.25; n *= 0.5 + 0.5 * prev; prev = n; s += a * n; ws += a; a *= 0.28; f *= 2.05; }
+      return s / ws; };
+    const rel = new Float64Array(nv);
+    const ang = [0, 1, 2, 3, 4, 5].map(k => k * Math.PI / 3), bl = 0.25 / R0;
+    for (let i = 0; i < nv; i++) {
+      const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2];
+      const prox = 1 - Math.min(1, Math.abs(z) / 0.6) ** 2, comp = 1 - 0.35 * prox;     // folds run out from the seam
+      const wx = noise(x * 2 + 1.7, y * 2, z * comp * 2, 3), wy = noise(x * 2, y * 2 + 8.3, z * comp * 2, 3), wz = noise(x * 2, y * 2, z * comp * 2 + 4.4, 3);
+      const r1 = Math.abs(z) < 0.9 ? [0, 0, 1] : [1, 0, 0]; const t1 = norm([y * r1[2] - z * r1[1], z * r1[0] - x * r1[2], x * r1[1] - y * r1[0]]), t2 = [y * t1[2] - z * t1[1], z * t1[0] - x * t1[2], x * t1[1] - y * t1[0]];
+      let acc = 2 * ridgedSoft((x + 0.38 * wx) * fold[0], (y + 0.38 * wy) * fold[0], (z * comp + 0.38 * wz) * fold[0]), ws = 2;
+      for (const a of ang) { const ox = x + bl * (Math.cos(a) * t1[0] + Math.sin(a) * t2[0]), oy = y + bl * (Math.cos(a) * t1[1] + Math.sin(a) * t2[1]), oz = z + bl * (Math.cos(a) * t1[2] + Math.sin(a) * t2[2]);
+        acc += ridgedSoft((ox + 0.38 * wx) * fold[0], (oy + 0.38 * wy) * fold[0], (oz * comp + 0.38 * wz) * fold[0]); ws++; }
+      rel[i] = acc / ws;
+      if ((i & 32767) === 0) await chk();
+    }
+    const sorted = Float64Array.from(rel).sort(), q = t => sorted[Math.floor(t * (nv - 1))], med = q(0.5), span = q(0.995) - q(0.005) || 1;
+    for (let i = 0; i < nv; i++) {
+      let r = (rel[i] - med) / span; const ua = Math.abs(zmm[i]);
+      const em = o.rim ? sstep((ua - (rimHalf + 0.05)) / 0.30) : 1;          // nothing on the rim
+      if (o.rim && r > 0) { const pk = Math.min(1, Math.max(0, (ua - rimHalf) / 2)); r *= 0.45 + 0.55 * pk * pk * (3 - 2 * pk); }
+      groove[i] = RF * r * em;
+    }
   }
   // solution mask: vertices inside the solution corridor
   const solMask = new Float32Array(nv);
@@ -306,6 +365,31 @@ async function generate(opts, onProgress = () => {}) {
     }
   };
   const pd = (f, k) => fn[f * 3] * PULL[k][0] + fn[f * 3 + 1] * PULL[k][1] + fn[f * 3 + 2] * PULL[k][2];
+  // pull test: from every face, slide straight out along its piece's pull; flag faces that would hit the walnut
+  const occluded = async () => {
+    const out = []; const cs = 0.6 * R0 / 20;
+    for (let k = 0; k < NP; k++) {
+      const d = PULL[k], ax = d[0] ? 0 : d[1] ? 1 : 2, e1 = (ax + 1) % 3, e2 = (ax + 2) % 3, grid = new Map();
+      for (let g = 0; g < nf; g++) { const A = F[g * 3] * 3, B = F[g * 3 + 1] * 3, C = F[g * 3 + 2] * 3;
+        const x0 = Math.floor(Math.min(Vp[A + e1], Vp[B + e1], Vp[C + e1]) / cs), x1 = Math.floor(Math.max(Vp[A + e1], Vp[B + e1], Vp[C + e1]) / cs);
+        const y0 = Math.floor(Math.min(Vp[A + e2], Vp[B + e2], Vp[C + e2]) / cs), y1 = Math.floor(Math.max(Vp[A + e2], Vp[B + e2], Vp[C + e2]) / cs);
+        for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) { const kk = (i + 4096) * 8192 + j + 4096; let L = grid.get(kk); if (!L) grid.set(kk, L = []); L.push(g); } }
+      for (let f = 0; f < nf; f++) { if (lab[f] !== k) continue;
+        const a = F[f * 3] * 3, b = F[f * 3 + 1] * 3, c = F[f * 3 + 2] * 3, ox = (Vp[a] + Vp[b] + Vp[c]) / 3, oy = (Vp[a + 1] + Vp[b + 1] + Vp[c + 1]) / 3, oz = (Vp[a + 2] + Vp[b + 2] + Vp[c + 2]) / 3, o3 = [ox, oy, oz];
+        const L = grid.get((Math.floor(o3[e1] / cs) + 4096) * 8192 + Math.floor(o3[e2] / cs) + 4096); if (!L) continue;
+        for (const g of L) { if (g === f) continue;
+          const A = F[g * 3] * 3, B = F[g * 3 + 1] * 3, C = F[g * 3 + 2] * 3;
+          const ex = Vp[B] - Vp[A], ey = Vp[B + 1] - Vp[A + 1], ez = Vp[B + 2] - Vp[A + 2], gx = Vp[C] - Vp[A], gy = Vp[C + 1] - Vp[A + 1], gz = Vp[C + 2] - Vp[A + 2];
+          const px = d[1] * gz - d[2] * gy, py = d[2] * gx - d[0] * gz, pz = d[0] * gy - d[1] * gx, det = ex * px + ey * py + ez * pz;
+          if (Math.abs(det) < 1e-12) continue; const inv = 1 / det, tx = ox - Vp[A], ty = oy - Vp[A + 1], tz = oz - Vp[A + 2];
+          const u = (tx * px + ty * py + tz * pz) * inv; if (u < 0 || u > 1) continue;
+          const qx = ty * ez - tz * ey, qy = tz * ex - tx * ez, qz = tx * ey - ty * ex, v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv; if (v < 0 || u + v > 1) continue;
+          if ((gx * qx + gy * qy + gz * qz) * inv > 1e-3) { out.push(f, g); break; } } }
+      await chk();
+    }
+    return out;
+  };
+  let blocked = 0;
   const MAXIT = o.fast ? 0 : 160;
   for (it = 0; it < MAXIT; it++) {
     build();
@@ -324,12 +408,17 @@ async function generate(opts, onProgress = () => {}) {
     const comp = new Int32Array(nf).fill(-1), compSize = [], compLab = []; let nc = 0;
     for (let f = 0; f < nf; f++) if (comp[f] < 0) { const st = [f]; comp[f] = nc; let sz = 0; while (st.length) { const g = st.pop(); sz++; for (let q = Fa.ptr[g]; q < Fa.ptr[g + 1]; q++) { const h = Fa.ind[q]; if (comp[h] < 0 && lab[h] === lab[f]) { comp[h] = nc; st.push(h); } } } compSize.push(sz); compLab.push(lab[f]); nc++; }
     const bigOf = new Int32Array(NP).fill(-1); for (let c = 0; c < nc; c++) { const k = compLab[c]; if (bigOf[k] < 0 || compSize[c] > compSize[bigOf[k]]) bigOf[k] = c; }
+    // stray regions are absorbed from their edges inward by the main regions around them
+    for (let pass = 0, ch = 1; ch && pass < 400; pass++) { ch = 0; const cnt = new Uint8Array(NP);
+      for (let f = 0; f < nf; f++) { if (comp[f] === bigOf[lab[f]]) continue; cnt.fill(0); let any = 0;
+        for (let q = Fa.ptr[f]; q < Fa.ptr[f + 1]; q++) { const h = Fa.ind[q]; if (comp[h] === bigOf[lab[h]]) { cnt[lab[h]]++; any = 1; } }
+        if (!any) continue; let b = 0; for (let k = 1; k < NP; k++) if (cnt[k] > cnt[b]) b = k; lab[f] = b; comp[f] = bigOf[b]; ch = 1; } }
     const bad = new Uint8Array(nf); nbad = 0; minDraft = 1;
     for (let f = 0; f < nf; f++) {
-      if (comp[f] !== bigOf[lab[f]]) { const cnt = new Uint8Array(NP); for (let q = Fa.ptr[f]; q < Fa.ptr[f + 1]; q++) cnt[lab[Fa.ind[q]]]++; let b = 0; for (let k = 1; k < NP; k++) if (cnt[k] > cnt[b]) b = k; lab[f] = b; }
       const d = pd(f, lab[f]); if (d < minDraft) minDraft = d; if (d < sinD) bad[f] = 1;
       if (bad[f]) nbad++;
     }
+    if (!nbad && !o.fast) { const occ = await occluded(); blocked = occ.length / 2; for (const f of occ) if (!bad[f]) { bad[f] = 1; nbad++; } }
     if (!nbad) break;
     let bv = new Float64Array(nv); for (let f = 0; f < nf; f++) if (bad[f]) { bv[F[f * 3]] = 1; bv[F[f * 3 + 1]] = 1; bv[F[f * 3 + 2]] = 1; }
     bv = vsmooth(bv, 5); let mx = 0; for (let i = 0; i < nv; i++) mx = Math.max(mx, bv[i]);
@@ -349,15 +438,20 @@ async function generate(opts, onProgress = () => {}) {
     return Math.hypot(Vp[bi * 3], Vp[bi * 3 + 1], Vp[bi * 3 + 2]); };
   const solution = solPaths.map(p => { const a = new Float32Array(p.pts.length * 3);
     let r0 = 0; p.pts.forEach((v, i) => { const r = p.under[i] ? r0 : radAt(v); r0 = r; const rr = (r + 0.25) * ks; a[i * 3] = v[0] * rr; a[i * 3 + 1] = v[1] * rr; a[i * 3 + 2] = v[2] * rr; }); return a; });
-  let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = -grooveS[i]; kept += g * scale[i]; wsum += g; }
-  const stats = { fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, iterations: it,
+  let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = Math.abs(grooveS[i]); kept += g * scale[i]; wsum += g; }
+  const stats = { fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
     print: ext.map(e => e * ks), fired: ext.map(e => e * ks * S), cells: C.length, marks, faces: nf };
   // design file for the production script
   const grid = []; for (let la = -90; la <= 90; la += 2) for (let lo = -180; lo < 180; lo += 2) { const a = la * Math.PI / 180, b = lo * Math.PI / 180; grid.push(+bodyAt(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)).toFixed(4)); }
   const design = { format: 'walnut-maze-design', version: 1, params: o, R0, target, groove: { CD, PR, points: Array.from(pts, v => +v.toFixed(6)), widths: wids.map(w => +w.toFixed(3)) },
     rim: { half: rimHalf, height: rimH, crease }, roof: roofA, body: { lat0: -90, lon0: -180, step: 2, nlat: 91, nlon: 180, r: grid }, pulls: PULL, marks };
+  let hd = null;
+  if (wantHd) { const base = new Float32Array(nv * 3), grv = new Float32Array(nv * 3);
+    for (let i = 0; i < nv; i++) { const rb = (body[i] + band[i]) * ks, rg = scale[i] * grooveS[i] * ks;
+      for (let k = 0; k < 3; k++) { base[i * 3 + k] = W[i * 3 + k] * rb; grv[i * 3 + k] = W[i * 3 + k] * rg; } }
+    hd = { base, grv }; }
   onProgress('Done', 1);
-  return { positions: pos, indices: F, labels: lab, stats, design, pulls: PULL, solMask, solution };
+  return { positions: pos, indices: F, labels: lab, stats, design, pulls: PULL, solMask, solution, hd };
 }
 
 function toSTL(positions, indices) {
@@ -373,6 +467,6 @@ function toSTL(positions, indices) {
   }
   return buf;
 }
-return { generate, toSTL, DEFAULTS };
+return { generate, toSTL, DEFAULTS, SHAPES };
 })();
 if (typeof module !== 'undefined') module.exports = WM;

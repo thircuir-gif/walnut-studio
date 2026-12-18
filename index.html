@@ -47,7 +47,7 @@ button,select,input{font:inherit;color:inherit}
 <section class="stage" aria-label="3D preview">
  <div class="vp" id="vp">
   <canvas id="view"></canvas>
-  <div class="title"><h1>Walnut maze</h1><p>One route, carved into a walnut, softened until the plaster mold lets go.</p></div>
+  <div class="title"><h1>Walnut studio</h1><p>Maze balls and classic Chinese walnuts, softened until the plaster mold lets go.</p></div>
   <div class="prog" id="prog"><i id="busyBar"></i></div><div class="chip" id="chip" role="status"></div>
  </div>
   <div class="hud">
@@ -78,6 +78,10 @@ select,input[type=number]{min-height:44px;border-radius:8px;border:1px solid var
 .presets button{min-height:40px;border-radius:20px;border:1px solid var(--line);background:transparent;padding:0 14px;cursor:pointer;font-size:15px}
 .note{font-size:14px;color:var(--mute);margin:0}
 #msg{font-size:14px;min-height:1.4em;margin:0}
+.btn.hd{width:100%;min-height:52px;font-size:17px}
+#hdOut{font-size:14px;min-height:1.4em;margin:0}#hdOut.good{color:var(--ok)}#hdOut.bad{color:var(--warn)}
+fieldset[hidden],label[hidden],.row[hidden]{display:none}
+.seg button:disabled{opacity:.35;cursor:default}
 details{border-top:1px solid var(--line);padding-top:12px}
 summary{cursor:pointer;font-weight:700;min-height:32px}
 code{font-size:13px;background:var(--bg);padding:2px 5px;border-radius:4px}
@@ -86,15 +90,32 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 <aside class="panel" aria-label="Controls">
   <div class="actions">
     <button class="btn primary" id="gen">Rebuild</button>
-    <button class="btn" id="newMaze">New maze</button>
+    <button class="btn" id="newMaze">New walnut</button>
   </div>
   <div class="presets" aria-label="Presets" id="presets"></div>
 
-  <fieldset><legend>Maze</legend>
+  <fieldset><legend>Walnut</legend>
     <div class="pair">
-      <label>Seed<input type="number" id="seed" min="1" max="999999" step="1" value="7"></label>
-      <label>Style<select id="style"><option value="organic">Organic</option><option value="lattice">Lattice</option></select></label>
+      <label>Shape<select id="shape">
+        <option value="round">Round maze ball</option>
+        <option value="lion">狮子头 Lion head</option>
+        <option value="tiger">虎头 Tiger head</option>
+        <option value="hat">官帽 Official's hat</option>
+        <option value="heart">鸡心 Chicken heart</option>
+        <option value="lantern">灯笼 Lantern</option></select></label>
+      <label>Surface<select id="texture"><option value="maze">Maze</option><option value="natural">Natural wrinkles</option></select></label>
     </div>
+    <label>Seed<input type="number" id="seed" min="1" max="999999" step="1" value="7"></label>
+    <label class="chk"><input type="checkbox" id="pair">Matched pair: two walnuts, same shape, their own wrinkles</label>
+  </fieldset>
+
+  <fieldset id="fsWrinkle"><legend>Wrinkles</legend>
+    <div class="row"><label for="wrinkle">Wrinkle depth, fired</label><output id="o_wrinkle"></output><input type="range" id="wrinkle" min="0.8" max="3.2" step="0.05" value="2.5"></div>
+    <div class="row"><label for="foldSize">Wrinkle size</label><output id="o_foldSize"></output><input type="range" id="foldSize" min="0.6" max="1.6" step="0.05" value="1"></div>
+  </fieldset>
+
+  <fieldset id="fsMaze"><legend>Maze</legend>
+    <label>Style<select id="style"><option value="organic">Organic</option><option value="lattice">Lattice</option></select></label>
     <div class="row"><label for="spacing">Corridor spacing</label><output id="o_spacing"></output><input type="range" id="spacing" min="1.8" max="4" step="0.05" value="2.5"></div>
     <div class="row"><label for="width">Groove width</label><output id="o_width"></output><input type="range" id="width" min="0.34" max="0.56" step="0.01" value="0.46"></div>
     <div class="row"><label for="depth">Groove depth, fired</label><output id="o_depth"></output><input type="range" id="depth" min="0.4" max="2.2" step="0.05" value="1.1"></div>
@@ -111,7 +132,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
     <label class="chk"><input type="checkbox" id="rim" checked>Clean round rim at the seam</label>
     <div class="row"><label for="rimWidth">Rim width, fired</label><output id="o_rimWidth"></output><input type="range" id="rimWidth" min="1" max="4" step="0.1" value="2"></div>
     <div class="row"><label for="rimHeight">Rim height, fired</label><output id="o_rimHeight"></output><input type="range" id="rimHeight" min="0.3" max="1.6" step="0.05" value="0.8"></div>
-    <label>Route<select id="route"><option value="tunnel">One route: entry on top, under the rim, exit below</option><option value="two">Two mazes: one per half</option></select></label>
+    <label id="routeL">Route<select id="route"><option value="tunnel">One route: entry on top, under the rim, exit below</option><option value="two">Two mazes: one per half</option></select></label>
   </fieldset>
 
   <fieldset><legend>Size and mold</legend>
@@ -127,24 +148,22 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
   </fieldset>
 
   <fieldset><legend>Save</legend>
+    <button class="btn primary hd" id="buildHD" disabled>Build HD (print + mold kit)</button>
+    <p id="hdOut" role="status" aria-live="polite"></p>
+    <p class="note">One press builds this exact walnut in full detail: a smooth print master with no visible facets, every face checked for draft and every pull path tested, then the mold pieces, parting lines and a guide sheet with the solution route, all in one zip. It takes about one to two minutes, a matched pair about twice that; keep the page open while it works.</p>
     <div class="actions">
-      <button class="btn primary" id="saveDesign" disabled>Design file</button>
+      <button class="btn" id="saveDesign" disabled>Design file</button>
       <button class="btn" id="saveStl" disabled>Preview STL</button>
     </div>
     <p id="msg" role="status"></p>
-    <p class="note">Sliders update the walnut live; a moment after you let go it is rebuilt in full detail and made mold-safe. The design file feeds the production script, which rebuilds this exact walnut at full resolution with the complete undercut test, the smooth STL, the mold kit and the guide sheet. The preview STL is lighter, for a quick look in your slicer.</p>
   </fieldset>
-
-  <details><summary>Production script</summary>
-    <p class="note">Run it on your computer with Python 3 and <code>numpy scipy trimesh rtree pillow</code>:</p>
-    <pre>python production/walnut_maze_production.py walnut_maze_design.json</pre>
-    <p class="note">About 10–15 minutes. It writes a folder with the smooth master STL, a colour-coded OBJ of the mold pieces, one STL per piece, the parting lines and a guide sheet.</p>
-  </details>
 </aside>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 <script src="src/core.js"></script>
+<script src="src/hd.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

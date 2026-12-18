@@ -1,16 +1,21 @@
-# Walnut maze studio
+# Walnut studio
 
-A generator for walnut-shaped porcelain objects carved with a single-route labyrinth, designed for **3D printing a master and slip-casting it in a 4- or 6-piece plaster mold with no undercuts**.
+A generator for porcelain walnuts, either round maze balls carved with a single-route labyrinth or classic Chinese walnuts (文玩核桃) with natural wrinkles, designed for **3D printing a master and slip-casting it in a 4- or 6-piece plaster mold with no undercuts**.
 
 **Open the tool:** https://thircuir-gif.github.io/walnut-studio/
 
 ![The web tool with the solution view on](docs/tool.png)
+
+![A matched pair of lion-head walnuts](docs/pair_lion.png)
 
 ## What it does
 
 - **Grows a maze on a sphere.** Each half of the walnut gets a perfect maze, meaning exactly one path between any two points. With the default route, you enter at the rim on the top half, wind across it, pass under the rim, wind across the bottom half and exit at the rim.
 - **Shapes a walnut around it.** You set roundness, lumps and irregularity, and lean. There's an optional clean, round rim at the seam, ready for painting, with a corridor running right beside it behind a thin wall.
 - **Makes it castable.** Every surface is assigned to one plaster mold piece (4 or 6). Groove depth is softened only where a piece couldn't release otherwise, until every face has the minimum draft toward its piece and nothing is hidden from its pull direction.
+- **Classic Chinese shapes.** 狮子头 lion head, 虎头 tiger head, 官帽 official's hat, 鸡心 chicken heart and 灯笼 lantern, with natural wrinkles or with the maze. Tip up, seam all round.
+- **Matched pairs.** Two walnuts with the same shape and their own wrinkles (or their own maze), built and saved together.
+- **One-button HD build.** In the browser, no install: a smooth print master, every face checked for draft and every pull path tested, the mold kit and a guide sheet, in one zip.
 - **Shows the solution.** The solution corridor can be painted in cobalt, with an animated trail running from the entry to the exit.
 
 ## Web tool (`index.html`)
@@ -19,7 +24,9 @@ Runs in any modern browser, with no install.
 
 | Group | Controls |
 |---|---|
-| Maze | seed and *New maze*; style (organic brain coral or clean lattice); corridor spacing; groove width; groove depth (fired); hand-drawn waver |
+| Walnut | shape; surface (maze or natural wrinkles); seed and *New walnut*; matched pair |
+| Wrinkles | wrinkle depth (fired); wrinkle size |
+| Maze | style (organic brain coral or clean lattice); corridor spacing; groove width; groove depth (fired); hand-drawn waver |
 | Walnut body | roundness; lumps and irregularity; lean |
 | Rim and route | clean round rim on/off; rim width and height (fired); one route with a tunnel under the rim, or two separate mazes |
 | Size and mold | fired size; shrinkage %; 4 or 6 mold pieces; minimum draft; preview detail |
@@ -28,14 +35,15 @@ Runs in any modern browser, with no install.
 - **Views.** Porcelain, Solution (painted corridor plus animated trail), and Mold pieces (one colour per plaster piece).
 - **Stats.** Fired size, groove depth kept, minimum draft, a mold-safe badge and the number of route steps.
 - **Saving.**
-  - **Design file (.json)** feeds the production script below.
+  - **Build HD (print + mold kit)** makes one zip: the smooth master STL (about 1.9 million triangles, Z up, resting on Z = 0), the colour-coded OBJ of the mold pieces, one STL per piece, the parting lines, a guide sheet (with the solution route for mazes), a preview, the design file and a README with the checks. Every face of the smooth master is checked for draft and a pull is tested out of every face; where anything fails, the relief is softened locally and checked again. About 1–2 minutes, a pair about twice that.
+  - **Design file (.json)** feeds the production script below (round maze walnuts only).
   - **Preview STL** is a lighter mesh for a quick look in a slicer.
 
-To run it locally, open `index.html` in a browser. It loads three.js from a CDN.
+To run it locally, open `index.html` in a browser. It loads three.js and fflate from a CDN.
 
 ## Production script (`production/walnut_maze_production.py`)
 
-Rebuilds a design at full resolution with the complete checks, and writes everything needed to print the master and make the mold.
+The HD button does the same job in the browser. The script stays for round maze walnuts if you prefer Python. It rebuilds a design at full resolution with the complete checks, and writes everything needed to print the master and make the mold.
 
 ```bash
 pip install -r production/requirements.txt
@@ -60,7 +68,7 @@ Checks it runs and reports:
 
 ![Example mold guide](docs/example_mold_guide.png)
 
-The browser's "groove depth kept" figure is a little optimistic, because the browser skips the full ray test. Trust the production script's number for what you'll cast.
+The live preview's "depth kept" figure is for the preview mesh. The HD build's README gives the figure for the smooth master you'll cast.
 
 ## Mold logic in short
 
@@ -74,7 +82,8 @@ The browser's "groove depth kept" figure is a little optimistic, because the bro
 
 ```
 index.html                 web tool
-src/core.js                generator: maze, body, rim, grooves, mold-safe softening, STL/design export
+src/core.js                generator: maze, classic shapes, natural wrinkles, rim, mold-safe softening (draft and pull test), STL/design export
+src/hd.js                  HD build: smooth subdivision, softening on the smooth master, full checks, mold kit files
 src/app.js                 page: controls, live preview, 3D view, solution animation, saving
 production/                full-resolution build script and its requirements
 docs/                      screenshots and an example guide sheet
