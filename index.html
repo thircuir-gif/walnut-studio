@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walnut maze generator</title>
+<meta name="claude:search" content="A studio tool that generates a walnut-shaped sphere carved with a single-route labyrinth, ready for 3D printing and porcelain slip casting. Sliders shape the maze, the walnut body and the rim; the walnut is softened automatically so a 4- or 6-piece plaster mold releases with no undercuts. It shows a live 3D preview, colours the mold pieces, and saves an STL and a design file for the production script.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#16191b);--panel:light-dark(#fbfaf7,#1d2124);--ink:light-dark(#191c1e,#ecebe6);--mute:light-dark(#5d6266,#a3a8ab);--line:light-dark(#dcd8cf,#30363a);--stage:#101416;--acc:light-dark(#2547b5,#7d9cff);--ok:light-dark(#1f7a4d,#6fd3a0);--warn:light-dark(#a4470f,#ffae73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{margin:0;line-height:1.1}
+button,select,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:100vh}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:var(--stage);display:flex;flex-direction:column;min-height:100vh}
+.vp{position:relative;flex:1;min-height:62vh}
+@media(max-width:900px){.stage{min-height:0}.vp{min-height:56vh}.hud{position:static!important;padding:4px 16px 16px}.stat{min-width:0;padding:6px 10px}.stat b{font-size:18px}}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.title{position:absolute;left:24px;top:20px;right:24px;color:#ecebe6;pointer-events:none}
+.title h1{font-size:clamp(28px,3.4vw,44px);font-weight:700;letter-spacing:-.01em}
+.title p{margin:6px 0 0;color:#a9b0b4;font-size:15px;max-width:46ch}
+.hud{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;color:#ecebe6}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 12px;min-width:108px}
+.stat b{display:block;font-size:22px;font-weight:600;line-height:1.1}
+.stat span{font-size:13px;color:#a9b0b4}
+.stat.good b{color:#7fe0aa}.stat.bad b{color:#ffb37d}
+.seg{display:flex;background:rgba(255,255,255,.08);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;color:#cfd4d6;padding:9px 14px;border-radius:8px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#ecebe6;color:#101416}
+.prog{position:absolute;left:0;right:0;top:0;height:3px;opacity:0}
+.prog.on{opacity:1}
+.prog i{display:block;height:100%;width:0;background:#7d9cff;transition:width .2s}
+.chip{position:absolute;right:16px;top:20px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#cfd4d6;border-radius:20px;padding:6px 12px;font-size:14px}
+.chip:empty{display:none}
+</style>
+<div class="app">
+<section class="stage" aria-label="3D preview">
+ <div class="vp" id="vp">
+  <canvas id="view"></canvas>
+  <div class="title"><h1>Walnut maze</h1><p>One route, carved into a walnut, softened until the plaster mold lets go.</p></div>
+  <div class="prog" id="prog"><i id="busyBar"></i></div><div class="chip" id="chip" role="status"></div>
+ </div>
+  <div class="hud">
+    <div class="stats" id="stats"></div>
+    <div class="seg" role="group" aria-label="View"><button id="vPorc" aria-pressed="true">Porcelain</button><button id="vSol" aria-pressed="false">Solution</button><button id="vParts" aria-pressed="false">Mold pieces</button></div>
+  </div>
+</section>
+<style>
+.panel{background:var(--panel);border-left:1px solid var(--line);padding:20px 20px 28px;display:flex;flex-direction:column;gap:18px;max-height:100vh;overflow-y:auto}
+@media(max-width:900px){.panel{border-left:0;max-height:none}}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{min-height:46px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:600;padding:0 14px}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn:disabled{opacity:.5;cursor:default}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:14px 0 0;display:grid;gap:12px}
+legend{font-weight:700;font-size:17px;padding:0 0 4px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.row label{font-size:15px}
+.row output{font-variant-numeric:tabular-nums;color:var(--mute);font-size:15px}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+select,input[type=number]{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pair label{display:grid;gap:4px;font-size:15px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.presets button{min-height:40px;border-radius:20px;border:1px solid var(--line);background:transparent;padding:0 14px;cursor:pointer;font-size:15px}
+.note{font-size:14px;color:var(--mute);margin:0}
+#msg{font-size:14px;min-height:1.4em;margin:0}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+code{font-size:13px;background:var(--bg);padding:2px 5px;border-radius:4px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;overflow-x:auto}
+</style>
+<aside class="panel" aria-label="Controls">
+  <div class="actions">
+    <button class="btn primary" id="gen">Rebuild</button>
+    <button class="btn" id="newMaze">New maze</button>
+  </div>
+  <div class="presets" aria-label="Presets" id="presets"></div>
+
+  <fieldset><legend>Maze</legend>
+    <div class="pair">
+      <label>Seed<input type="number" id="seed" min="1" max="999999" step="1" value="7"></label>
+      <label>Style<select id="style"><option value="organic">Organic</option><option value="lattice">Lattice</option></select></label>
+    </div>
+    <div class="row"><label for="spacing">Corridor spacing</label><output id="o_spacing"></output><input type="range" id="spacing" min="1.8" max="4" step="0.05" value="2.5"></div>
+    <div class="row"><label for="width">Groove width</label><output id="o_width"></output><input type="range" id="width" min="0.34" max="0.56" step="0.01" value="0.46"></div>
+    <div class="row"><label for="depth">Groove depth, fired</label><output id="o_depth"></output><input type="range" id="depth" min="0.4" max="2.2" step="0.05" value="1.1"></div>
+    <div class="row"><label for="wobble">Hand-drawn waver</label><output id="o_wobble"></output><input type="range" id="wobble" min="0" max="0.45" step="0.01" value="0.15"></div>
+  </fieldset>
+
+  <fieldset><legend>Walnut body</legend>
+    <div class="row"><label for="roundness">Roundness</label><output id="o_roundness"></output><input type="range" id="roundness" min="0" max="1" step="0.05" value="0.6"></div>
+    <div class="row"><label for="lopsided">Lumps and irregularity</label><output id="o_lopsided"></output><input type="range" id="lopsided" min="0" max="1.6" step="0.05" value="0.5"></div>
+    <div class="row"><label for="tilt">Lean</label><output id="o_tilt"></output><input type="range" id="tilt" min="0" max="1" step="0.05" value="0.3"></div>
+  </fieldset>
+
+  <fieldset><legend>Rim and route</legend>
+    <label class="chk"><input type="checkbox" id="rim" checked>Clean round rim at the seam</label>
+    <div class="row"><label for="rimWidth">Rim width, fired</label><output id="o_rimWidth"></output><input type="range" id="rimWidth" min="1" max="4" step="0.1" value="2"></div>
+    <div class="row"><label for="rimHeight">Rim height, fired</label><output id="o_rimHeight"></output><input type="range" id="rimHeight" min="0.3" max="1.6" step="0.05" value="0.8"></div>
+    <label>Route<select id="route"><option value="tunnel">One route: entry on top, under the rim, exit below</option><option value="two">Two mazes: one per half</option></select></label>
+  </fieldset>
+
+  <fieldset><legend>Size and mold</legend>
+    <div class="pair">
+      <label>Fired size, mm<input type="number" id="fired" min="20" max="120" step="1" value="45"></label>
+      <label>Shrinkage, %<input type="number" id="shrink" min="0" max="25" step="0.5" value="18"></label>
+    </div>
+    <div class="pair">
+      <label>Mold pieces<select id="parts"><option value="6">6 pieces</option><option value="4">4 pieces</option></select></label>
+      <label>Min. draft, °<input type="number" id="draft" min="1" max="6" step="0.5" value="3"></label>
+    </div>
+    <label>Preview detail<select id="res"><option value="110">Standard</option><option value="150">Fine (slower)</option></select></label>
+  </fieldset>
+
+  <fieldset><legend>Save</legend>
+    <div class="actions">
+      <button class="btn primary" id="saveDesign" disabled>Design file</button>
+      <button class="btn" id="saveStl" disabled>Preview STL</button>
+    </div>
+    <p id="msg" role="status"></p>
+    <p class="note">Sliders update the walnut live; a moment after you let go it is rebuilt in full detail and made mold-safe. The design file feeds the production script, which rebuilds this exact walnut at full resolution with the complete undercut test, the smooth STL, the mold kit and the guide sheet. The preview STL is lighter, for a quick look in your slicer.</p>
+  </fieldset>
+
+  <details><summary>Production script</summary>
+    <p class="note">Run it on your computer with Python 3 and <code>numpy scipy trimesh rtree pillow</code>:</p>
+    <pre>python production/walnut_maze_production.py walnut_maze_design.json</pre>
+    <p class="note">About 10–15 minutes. It writes a folder with the smooth master STL, a colour-coded OBJ of the mold pieces, one STL per piece, the parting lines and a guide sheet.</p>
+  </details>
+</aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="src/core.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

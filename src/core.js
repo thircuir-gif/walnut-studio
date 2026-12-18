@@ -1,0 +1,378 @@
+// Walnut maze generator core: maze on a sphere, walnut body, rim, 4/6-part mold-safe softening.
+// Units: mm at master (print) scale. Shared by the web tool; design export feeds the production script.
+const WM = (() => {
+const TAU = Math.PI * 2;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const tick = () => new Promise(r => setTimeout(r, 0));
+const sstep = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+
+// ---------- seeded gradient noise ----------
+function makeNoise(rnd) {
+  const p = new Uint8Array(512), perm = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  for (let i = 0; i < 512; i++) p[i] = perm[i & 255];
+  const G = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]];
+  const fade = t => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + t * (b - a);
+  function n3(x, y, z) {
+    const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z); x -= X; y -= Y; z -= Z;
+    const xi = X & 255, yi = Y & 255, zi = Z & 255, u = fade(x), v = fade(y), w = fade(z);
+    const g = (i, j, k, dx, dy, dz) => { const h = G[p[p[p[xi + i] + yi + j] + zi + k] % 12]; return h[0] * dx + h[1] * dy + h[2] * dz; };
+    return lerp(lerp(lerp(g(0,0,0,x,y,z), g(1,0,0,x-1,y,z), u), lerp(g(0,1,0,x,y-1,z), g(1,1,0,x-1,y-1,z), u), v),
+                lerp(lerp(g(0,0,1,x,y,z-1), g(1,0,1,x-1,y,z-1), u), lerp(g(0,1,1,x,y-1,z-1), g(1,1,1,x-1,y-1,z-1), u), v), w);
+  }
+  return (x, y, z, oct = 2) => { let s = 0, a = 1, f = 1; for (let i = 0; i < oct; i++) { s += a * n3(x * f + i * 17.3, y * f + i * 9.1, z * f + i * 3.7); a *= 0.5; f *= 2; } return s; };
+}
+
+// ---------- defaults ----------
+const DEFAULTS = {
+  seed: 7, fired: 45, shrink: 18,                 // mm fired, % shrinkage
+  style: 'organic', spacing: 2.5, width: 0.46, depth: 1.1, wobble: 0.15,   // mm master spacing; width = groove radius / spacing; depth mm fired
+  roundness: 0.6, lopsided: 0.5, tilt: 0.3,      // body
+  rim: true, rimWidth: 2.0, rimHeight: 0.8,       // mm fired
+  route: 'tunnel',                                 // 'tunnel' | 'two'
+  parts: 6, draft: 3.0, res: 110,
+};
+
+// ---------- cube-sphere mesh ----------
+function cubeSphere(N) {
+  const axes = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  const key = new Map(), pos = [], idx = [];
+  const tan = []; for (let i = 0; i <= N; i++) tan.push(Math.tan((-1 + 2 * i / N) * Math.PI / 4));
+  for (const d of axes) {
+    // tangents: vertical tangent = -z for side faces (keeps rows consistent), any for caps
+    let t1, t2;
+    if (Math.abs(d[2]) < 0.5) { t1 = [0, 0, -1]; t2 = [d[1] * -1, d[0], 0]; t2 = [-(d[1]), d[0], 0]; }
+    else { t1 = [1, 0, 0]; t2 = [0, d[2], 0]; }
+    const ids = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      let x = d[0] + tan[i] * t1[0] + tan[j] * t2[0], y = d[1] + tan[i] * t1[1] + tan[j] * t2[1], z = d[2] + tan[i] * t1[2] + tan[j] * t2[2];
+      const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l;
+      const k = Math.round(x * 1e7) + ',' + Math.round(y * 1e7) + ',' + Math.round(z * 1e7);
+      let id = key.get(k); if (id === undefined) { id = pos.length / 3; key.set(k, id); pos.push(x, y, z); }
+      ids.push(id);
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const a = ids[i * (N + 1) + j], b = ids[(i + 1) * (N + 1) + j], c = ids[(i + 1) * (N + 1) + j + 1], e = ids[i * (N + 1) + j + 1];
+      idx.push(a, b, c, a, c, e);
+    }
+  }
+  const W = new Float64Array(pos), F = new Uint32Array(idx);
+  // orient faces outward
+  for (let f = 0; f < F.length; f += 3) {
+    const a = F[f] * 3, b = F[f + 1] * 3, c = F[f + 2] * 3;
+    const ux = W[b] - W[a], uy = W[b + 1] - W[a + 1], uz = W[b + 2] - W[a + 2], vx = W[c] - W[a], vy = W[c + 1] - W[a + 1], vz = W[c + 2] - W[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * (W[a] + W[b] + W[c]) + ny * (W[a + 1] + W[b + 1] + W[c + 1]) + nz * (W[a + 2] + W[b + 2] + W[c + 2]) < 0) { const t = F[f + 1]; F[f + 1] = F[f + 2]; F[f + 2] = t; }
+  }
+  return { W, F, nv: W.length / 3, nf: F.length / 3 };
+}
+
+function adjacency(F, nv) {
+  const nf = F.length / 3, edge = new Map(), fadj = [];
+  const vdeg = new Uint32Array(nv); const vn = Array.from({ length: nv }, () => []);
+  for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) {
+    const a = F[f * 3 + k], b = F[f * 3 + (k + 1) % 3]; const lo = Math.min(a, b), hi = Math.max(a, b), key = lo * 4194304 + hi;
+    const o = edge.get(key); if (o === undefined) { edge.set(key, f); vn[a].push(b); vn[b].push(a); } else { fadj.push(o, f); }
+  }
+  const fn = Array.from({ length: nf }, () => []);
+  for (let i = 0; i < fadj.length; i += 2) { fn[fadj[i]].push(fadj[i + 1]); fn[fadj[i + 1]].push(fadj[i]); }
+  // CSR
+  const toCSR = L => { const ptr = new Uint32Array(L.length + 1); for (let i = 0; i < L.length; i++) ptr[i + 1] = ptr[i] + L[i].length; const ind = new Uint32Array(ptr[L.length]); for (let i = 0; i < L.length; i++) ind.set(L[i], ptr[i]); return { ptr, ind }; };
+  return { V: toCSR(vn), Fa: toCSR(fn) };
+}
+
+// ---------- maze graph: geodesic lattice (optionally jittered) ----------
+function geodesic(NF, rnd, jitter) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const iv = [[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(v => { const l = Math.hypot(...v); return v.map(c => c / l); });
+  const ifc = [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+  const key = new Map(), P = [], E = new Set();
+  const id = v => { const l = Math.hypot(...v); const u = v.map(c => c / l); const k = u.map(c => Math.round(c * 1e6)).join(','); let i = key.get(k); if (i === undefined) { i = P.length; key.set(k, i); P.push(u); } return i; };
+  for (const [a, b, c] of ifc) {
+    const A = iv[a], B = iv[b], C = iv[c], grid = [];
+    for (let i = 0; i <= NF; i++) { grid.push([]); for (let j = 0; j <= NF - i; j++) { const k = NF - i - j; grid[i].push(id([0, 1, 2].map(m => (A[m] * i + B[m] * j + C[m] * k) / NF))); } }
+    const add = (p, q) => E.add(Math.min(p, q) * 100000 + Math.max(p, q));
+    for (let i = 0; i <= NF; i++) for (let j = 0; j <= NF - i; j++) {
+      if (j + 1 <= NF - i) add(grid[i][j], grid[i][j + 1]);
+      if (i + 1 <= NF && j <= NF - i - 1) add(grid[i][j], grid[i + 1][j]);
+      if (i + 1 <= NF && j >= 1) add(grid[i][j], grid[i + 1][j - 1]);
+    }
+  }
+  // random rotation
+  const q = [rnd() - .5, rnd() - .5, rnd() - .5, rnd() - .5], ql = Math.hypot(...q); const [w, x, y, z] = q.map(c => c / ql);
+  const R = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]];
+  const out = P.map(p => {
+    let v = R.map(r => r[0] * p[0] + r[1] * p[1] + r[2] * p[2]);
+    if (jitter > 0) { // jitter in the tangent plane
+      const a = rnd() * TAU, m = jitter * Math.sqrt(rnd());
+      const r0 = Math.abs(v[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]; const t1 = norm(cross(v, r0)), t2 = cross(v, t1);
+      v = norm(v.map((c, i) => c + m * (Math.cos(a) * t1[i] + Math.sin(a) * t2[i])));
+    }
+    return v;
+  });
+  return { P: out, E: [...E].map(e => [Math.floor(e / 100000), e % 100000]) };
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+
+// rounded band/rim profile (u = |arc distance from rim centre| in mm)
+function rimProfile(W2, H, crease) {
+  const n = 2401, du = 12 / (n - 1), base = new Float64Array(2 * n - 1);
+  for (let i = 0; i < 2 * n - 1; i++) { const u = Math.abs((i - (n - 1)) * du); base[i] = W2 > 0 ? H * Math.sqrt(Math.max(0, 1 - (u / W2) ** 2)) : 0; }
+  const sig = 0.2 / du, kr = Math.ceil(sig * 4), ker = []; let ks = 0; for (let i = -kr; i <= kr; i++) { const g = Math.exp(-0.5 * (i / sig) ** 2); ker.push(g); ks += g; }
+  const prof = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = -kr; k <= kr; k++) { const j = i + n - 1 + k; if (j >= 0 && j < 2 * n - 1) s += base[j] * ker[k + kr]; } prof[i] = s / ks - (crease ? 0.16 * Math.min(i * du, 1.2) : 0); }
+  const end = prof[n - 1]; for (let i = 0; i < n; i++) prof[i] -= end;
+  return u => { const x = Math.min(u / du, n - 1.001), i = Math.floor(x), f = x - i; return prof[i] * (1 - f) + prof[i + 1] * f; };
+}
+
+async function generate(opts, onProgress = () => {}) {
+  const o = { ...DEFAULTS, ...opts }; const signal = o.signal; delete o.signal;
+  const chk = async () => { await tick(); if (signal && signal.cancelled) throw new Error('cancelled'); };
+  const rnd = mulberry32(o.seed * 9973 + 17), noise = makeNoise(rnd);
+  const S = 1 - o.shrink / 100, target = o.fired / S;
+  const R0 = target / 2 * 0.93;
+  const CD = o.depth / S, PR = o.width * o.spacing;
+  const rimHalf = o.rim ? o.rimWidth / S / 2 : 0, rimH = o.rim ? o.rimHeight / S : 0;
+  const crease = o.rim && o.parts === 4;
+  const rimF = rimProfile(rimHalf, rimH, crease);
+  onProgress('Building surface', 0.05); await chk();
+  const mesh = cubeSphere(o.res), { W, F, nv, nf } = mesh;
+
+  // ---- body ----
+  const rr = 1 - o.roundness;
+  const ax = [1, 1 - 0.05 * rr, 1 - 0.14 * rr];
+  const tiltV = norm([0.25 * o.tilt, -0.15 * o.tilt, 1]);
+  const bodyAt = (x, y, z) => {
+    const e = 1 / Math.sqrt((x / ax[0]) ** 2 + (y / ax[1]) ** 2 + (z / ax[2]) ** 2);
+    const lump = o.lopsided * (0.045 * noise(x * 1.3 + 5, y * 1.3, z * 1.3, 2) + 0.018 * noise(x * 2.9 + 9, y * 2.9, z * 2.9, 2));
+    const lean = 0.03 * o.tilt * (x * tiltV[0] + y * tiltV[1] + z * tiltV[2]) ** 2;
+    return R0 * (e + lump + lean);
+  };
+  const roofA = o.parts === 4 ? [0.06, 0.26] : [0, 0];
+  const roofAt = (x, y, z) => { if (!roofA[1]) return 0; const an = y * y / (x * x + y * y + 1e-9), az = Math.abs(z); return -R0 * (roofA[0] + roofA[1] * an) * az * Math.max(0, 1 - az / 0.8); };
+  const body = new Float64Array(nv), zmm = new Float64Array(nv);
+  for (let i = 0; i < nv; i++) { const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2]; body[i] = bodyAt(x, y, z) + roofAt(x, y, z); zmm[i] = Math.asin(Math.max(-1, Math.min(1, z))) * R0; }
+
+  // ---- maze ----
+  onProgress('Growing the maze', 0.15); await chk();
+  const NF = Math.max(4, Math.round(1.1071 * R0 / o.spacing));
+  const jit = o.style === 'organic' ? 0.30 * o.spacing / R0 : 0;
+  const geo = geodesic(NF, rnd, jit);
+  const ringZ = (o.rim ? rimHalf : 0) + 0.45 + PR;          // ring corridor centre: thin ~0.45 mm wall to the rim
+  const CLR = ringZ + 0.65 * o.spacing;                      // lattice cleared inside this
+  const C = geo.P.slice(), ok = C.map(c => Math.abs(Math.asin(c[2]) * R0) > CLR), top = C.map(c => c[2] > 0);
+  const nLat = C.length, ringIdx = { true: [], false: [] };
+  for (const s of [1, -1]) {
+    const la = s * ringZ / R0, cr = Math.cos(la), nR = Math.max(8, Math.round(TAU * R0 * cr / o.spacing)), ph = rnd() * TAU;
+    for (let k = 0; k < nR; k++) { const a = ph + TAU * (k + (o.style === 'organic' ? 0.18 * (rnd() - 0.5) : 0)) / nR; C.push([cr * Math.cos(a), cr * Math.sin(a), Math.sin(la)]); ok.push(true); top.push(s > 0); ringIdx[s > 0].push(C.length - 1); }
+  }
+  const nbr = C.map(() => []);
+  const link = (a, b) => { nbr[a].push(b); nbr[b].push(a); };
+  for (const [a, b] of geo.E) if (ok[a] && ok[b] && top[a] === top[b]) link(a, b);
+  for (const half of [true, false]) {
+    const R = ringIdx[half];
+    R.forEach((a, i) => link(a, R[(i + 1) % R.length]));
+    for (const a of R) {   // join the ring to the nearest lattice cells of its half
+      const near = [];
+      for (let i = 0; i < nLat; i++) if (ok[i] && top[i] === half) { const d = Math.hypot(C[i][0] - C[a][0], C[i][1] - C[a][1], C[i][2] - C[a][2]) * R0; if (d < 1.55 * o.spacing) near.push([d, i]); }
+      near.sort((p, q) => p[0] - q[0]).slice(0, 2).forEach(([, i]) => link(a, i));
+    }
+  }
+  const dfs = start => { const seen = new Set([start]), stack = [start], edges = [], par = new Map([[start, -1]]); while (stack.length) { const u = stack[stack.length - 1]; const opts2 = nbr[u].filter(v => !seen.has(v)); if (!opts2.length) { stack.pop(); continue; } const v = opts2[Math.floor(rnd() * opts2.length)]; seen.add(v); par.set(v, u); edges.push([u, v]); stack.push(v); } return { edges, seen, par }; };
+  const pathTo = (par, v) => { const p = []; while (v !== undefined && v !== -1) { p.push(v); v = par.get(v); } return p.reverse(); };
+  const treeDist = (edges, a) => { const adj = new Map(); for (const [u, v] of edges) { (adj.get(u) || adj.set(u, []).get(u)).push(v); (adj.get(v) || adj.set(v, []).get(v)).push(u); } const d = new Map([[a, 0]]), q = [a]; while (q.length) { const u = q.pop(); for (const w of adj.get(u) || []) if (!d.has(w)) { d.set(w, d.get(u) + 1); q.push(w); } } return d; };
+  const ring = half => ringIdx[half];
+  const azOf = c => Math.atan2(c[1], c[0]);
+  const rt = ring(true), rb = ring(false);
+  const footAt = (az, sgn, extra) => { const zz = Math.sin((sgn * (rimHalf + 0.15 + extra)) / R0), r = Math.sqrt(1 - zz * zz); return [r * Math.cos(az), r * Math.sin(az), zz]; };
+  let edges = [], stubs = [], marks = {}, solSeqs = [];
+  const pickFar = (list, d) => list.filter(c => d.has(c)).reduce((b, c) => (d.get(c) > d.get(b) ? c : b), list.find(c => d.has(c)));
+  if (o.route === 'tunnel') {
+    const entry = rt[Math.floor(rnd() * rt.length)]; const T = dfs(entry); const dT = treeDist(T.edges, entry);
+    const tunT = pickFar(rt, dT);
+    const azT = azOf(C[tunT]); const tunB = rb.reduce((b, c) => (Math.abs(Math.sin((azOf(C[c]) - azT) / 2)) < Math.abs(Math.sin((azOf(C[b]) - azT) / 2)) ? c : b), rb[0]);
+    const B = dfs(tunB); const dB = treeDist(B.edges, tunB); const exit = pickFar(rb, dB);
+    edges = T.edges.concat(B.edges);
+    const azm = Math.atan2(Math.sin(azOf(C[tunT])) + Math.sin(azOf(C[tunB])), Math.cos(azOf(C[tunT])) + Math.cos(azOf(C[tunB])));
+    const reach = o.rim ? PR : -rimHalf - 0.15;   // no rim: the two stubs meet across the equator strip
+    stubs.push([tunT, footAt(azm, 1, reach), 1], [tunB, footAt(azm, -1, reach), 1]);
+    stubs.push([entry, footAt(azOf(C[entry]), 1, PR * 1.35), 1.35], [exit, footAt(azOf(C[exit]), -1, PR * 1.35), 1.35]);
+    marks = { entry: C[entry], exit: C[exit], tunnel: footAt(azm, 1, 0), steps: dT.get(tunT) + dB.get(exit) };
+    solSeqs = [[footAt(azOf(C[entry]), 1, PR * 1.35), ...pathTo(T.par, tunT), footAt(azm, 1, reach), 'under', footAt(azm, -1, reach), ...pathTo(B.par, exit).length ? pathTo(B.par, exit) : [], footAt(azOf(C[exit]), -1, PR * 1.35)]];
+  } else {
+    for (const [half, list] of [[true, rt], [false, rb]]) {
+      const en = list[Math.floor(rnd() * list.length)]; const T = dfs(en); const d = treeDist(T.edges, en); const ex = pickFar(list, d);
+      edges = edges.concat(T.edges); const s = half ? 1 : -1;
+      stubs.push([en, footAt(azOf(C[en]), s, PR * 1.35), 1.35], [ex, footAt(azOf(C[ex]), s, PR * 1.35), 1.35]);
+      marks[half ? 'top' : 'bottom'] = { entry: C[en], exit: C[ex], steps: d.get(ex) };
+      solSeqs.push([footAt(azOf(C[en]), s, PR * 1.35), ...pathTo(T.par, ex), footAt(azOf(C[ex]), s, PR * 1.35)]);
+    }
+  }
+  // ---- corridor centrelines ----
+  const Pn = C.slice(), adj = new Map(); const addE = (u, v) => { (adj.get(u) || adj.set(u, []).get(u)).push(v); (adj.get(v) || adj.set(v, []).get(v)).push(u); };
+  for (const [u, v] of edges) addE(u, v);
+  const footW = new Map();
+  for (const [cell, pt, wd] of stubs) { Pn.push(pt); const k = Pn.length - 1; footW.set(k, wd); addE(cell, k); }
+  const pts = [], wids = [], step = 0.12 / R0;
+  const push = (v, w) => { pts.push(v[0], v[1], v[2]); wids.push(w); };
+  const seg = (a, b, wa, wb) => { const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / step)); for (let i = 0; i <= n; i++) { const t = i / n; push(norm([a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, a[2] * (1 - t) + b[2] * t]), wa + (wb - wa) * t * t); } };
+  const bez = (a, c, b) => { const n = Math.max(3, Math.ceil((Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) + Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2])) / step)); for (let i = 0; i <= n; i++) { const t = i / n, s = 1 - t; push(norm([0, 1, 2].map(m => s * s * a[m] + 2 * s * t * c[m] + t * t * b[m])), 1); } };
+  for (const [u, nb] of adj) {
+    if (u >= C.length) continue;
+    const pu = Pn[u];
+    const mids = nb.map(v => v >= C.length ? Pn[v] : norm([pu[0] + Pn[v][0], pu[1] + Pn[v][1], pu[2] + Pn[v][2]]));
+    const wOf = nb.map(v => footW.get(v) || 1);
+    if (nb.length === 1) { seg(pu, mids[0], 1, wOf[0]); continue; }
+    if (o.style === 'organic') {
+      for (let i = 0; i < nb.length; i++) for (let j = i + 1; j < nb.length; j++) bez(mids[i], pu, mids[j]);
+      nb.forEach((v, i) => { if (v >= C.length) seg(pu, mids[i], 1, wOf[i]); });
+    } else {
+      const dirs = mids.map(m => norm([m[0] - pu[0], m[1] - pu[1], m[2] - pu[2]]));
+      let best = [0, 1], bd = 2; for (let i = 0; i < nb.length; i++) for (let j = i + 1; j < nb.length; j++) { const d = dot(dirs[i], dirs[j]); if (d < bd) { bd = d; best = [i, j]; } }
+      bez(mids[best[0]], pu, mids[best[1]]);
+      nb.forEach((v, i) => { if (i !== best[0] && i !== best[1]) seg(pu, mids[i], 1, wOf[i]); else if (v >= C.length) seg(pu, mids[i], 1, wOf[i]); });
+    }
+  }
+  // gentle hand-drawn waver: displace centreline points along the surface
+  const wob = v => { if (!(o.wobble > 0)) return v; const a = o.wobble / R0;
+    const d = [noise(v[0] * 6 + 2.1, v[1] * 6, v[2] * 6, 1), noise(v[0] * 6, v[1] * 6 + 5.7, v[2] * 6, 1), noise(v[0] * 6, v[1] * 6, v[2] * 6 + 9.9, 1)];
+    const k = dot(d, v); return norm([v[0] + a * (d[0] - k * v[0]), v[1] + a * (d[1] - k * v[1]), v[2] + a * (d[2] - k * v[2])]); };
+  for (let i = 0; i < pts.length; i += 3) { const n2 = wob([pts[i], pts[i + 1], pts[i + 2]]); pts[i] = n2[0]; pts[i + 1] = n2[1]; pts[i + 2] = n2[2]; }
+  // ---- solution centrelines (ordered), following the same curves as the corridors ----
+  const solPaths = solSeqs.map(seq => {
+    const out = [], under = [];
+    const P3 = q => (typeof q === 'number' ? C[q] : q);
+    const isCell = q => typeof q === 'number';
+    const add = (v, u) => { out.push(wob(v)); under.push(u); };
+    for (let i = 0; i < seq.length; i++) {
+      const q = seq[i]; if (q === 'under') continue;
+      if (!isCell(q)) { if (seq[i - 1] === 'under') { const a = P3(seq[i - 2]), b = P3(q); for (let t = 0; t <= 12; t++) add(norm([0, 1, 2].map(m => a[m] * (1 - t / 12) + b[m] * t / 12)), 1); } continue; }
+      const pu = C[q], prv = seq[i - 1], nxt = seq[i + 1];
+      const a = isCell(prv) ? norm([0, 1, 2].map(m => pu[m] + C[prv][m])) : P3(prv);
+      const b = isCell(nxt) ? norm([0, 1, 2].map(m => pu[m] + C[nxt][m])) : P3(nxt);
+      const n = Math.max(4, Math.ceil((Math.hypot(...[0, 1, 2].map(m => pu[m] - a[m])) + Math.hypot(...[0, 1, 2].map(m => b[m] - pu[m]))) / step));
+      for (let t = 0; t <= n; t++) { const u = t / n, w = 1 - u; add(norm([0, 1, 2].map(m => w * w * a[m] + 2 * w * u * pu[m] + u * u * b[m])), 0); }
+    }
+    return { pts: out, under };
+  });
+  // ---- groove depth field (spatial hash) ----
+  onProgress('Carving the grooves', 0.3); await chk();
+  const maxW = Math.max(...wids), reachU = PR * maxW / R0, cs = reachU, hash = new Map();
+  const hk = (i, j, k) => (i + 512) * 1048576 + (j + 512) * 1024 + (k + 512);
+  const np = pts.length / 3;
+  for (let p = 0; p < np; p++) { const k = hk(Math.floor(pts[p * 3] / cs), Math.floor(pts[p * 3 + 1] / cs), Math.floor(pts[p * 3 + 2] / cs)); (hash.get(k) || hash.set(k, []).get(k)).push(p); }
+  const groove = new Float64Array(nv);
+  for (let i = 0; i < nv; i++) {
+    const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2]; const ci = Math.floor(x / cs), cj = Math.floor(y / cs), ck = Math.floor(z / cs);
+    let best = 1e9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const L = hash.get(hk(ci + a, cj + b, ck + c)); if (!L) continue;
+      for (const p of L) { const dx = pts[p * 3] - x, dy = pts[p * 3 + 1] - y, dz = pts[p * 3 + 2] - z; const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R0 / (PR * wids[p]); if (d < best) best = d; }
+    }
+    const g = -CD * 0.5 * (1 + Math.cos(Math.PI * Math.min(best, 1)));
+    const gk = o.rim ? sstep((Math.abs(zmm[i]) - rimHalf) / 0.35) : 1;
+    groove[i] = g * gk;
+  }
+  // solution mask: vertices inside the solution corridor
+  const solMask = new Float32Array(nv);
+  { const sh = new Map(), sp = []; solPaths.forEach(p => p.pts.forEach((v, i) => { if (!p.under[i]) sp.push(v); }));
+    sp.forEach((v, i) => { const k = hk(Math.floor(v[0] / cs), Math.floor(v[1] / cs), Math.floor(v[2] / cs)); (sh.get(k) || sh.set(k, []).get(k)).push(i); });
+    for (let i = 0; i < nv; i++) { const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2]; const ci = Math.floor(x / cs), cj = Math.floor(y / cs), ck = Math.floor(z / cs); let best = 1e9;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const L = sh.get(hk(ci + a, cj + b, ck + c)); if (!L) continue; for (const p of L) { const v = sp[p]; const d = Math.hypot(v[0] - x, v[1] - y, v[2] - z); if (d < best) best = d; } }
+      solMask[i] = 1 - sstep((best * R0 / PR - 0.5) / 0.35); } }
+  // light smoothing of the groove field (rounds wall crests)
+  const { V: VA, Fa } = adjacency(F, nv);
+  const vsmooth = (arr, it) => { let a = arr; for (let t = 0; t < it; t++) { const b = new Float64Array(nv); for (let i = 0; i < nv; i++) { let s = 0; for (let k = VA.ptr[i]; k < VA.ptr[i + 1]; k++) s += a[VA.ind[k]]; b[i] = 0.5 * a[i] + 0.5 * s / (VA.ptr[i + 1] - VA.ptr[i]); } a = b; } return a; };
+  const grooveS = vsmooth(groove, 2);
+  const band = new Float64Array(nv); for (let i = 0; i < nv; i++) band[i] = rimF(Math.abs(zmm[i]));
+
+  // ---- mold-safe softening ----
+  const PULL = o.parts === 6 ? [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] : [[0,0,1],[0,0,-1],[1,0,0],[-1,0,0]];
+  const NP = PULL.length, sinD = Math.sin(o.draft * Math.PI / 180) + 0.01;
+  const scale = new Float64Array(nv).fill(1);
+  const Vp = new Float64Array(nv * 3), fn = new Float64Array(nf * 3), fc = new Float64Array(nf * 3);
+  let lab = new Uint8Array(nf), frozen = null, it = 0, nbad = 0, minDraft = 0;
+  const build = () => {
+    for (let i = 0; i < nv; i++) { const r = body[i] + band[i] + scale[i] * grooveS[i]; Vp[i * 3] = W[i * 3] * r; Vp[i * 3 + 1] = W[i * 3 + 1] * r; Vp[i * 3 + 2] = W[i * 3 + 2] * r; }
+    for (let f = 0; f < nf; f++) {
+      const a = F[f * 3] * 3, b = F[f * 3 + 1] * 3, c = F[f * 3 + 2] * 3;
+      const ux = Vp[b] - Vp[a], uy = Vp[b + 1] - Vp[a + 1], uz = Vp[b + 2] - Vp[a + 2], vx = Vp[c] - Vp[a], vy = Vp[c + 1] - Vp[a + 1], vz = Vp[c + 2] - Vp[a + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+      fn[f * 3] = nx / l; fn[f * 3 + 1] = ny / l; fn[f * 3 + 2] = nz / l;
+      let cx = W[a] + W[b] + W[c], cy = W[a + 1] + W[b + 1] + W[c + 1], cz = W[a + 2] + W[b + 2] + W[c + 2]; const cl = Math.hypot(cx, cy, cz);
+      fc[f * 3] = cx / cl; fc[f * 3 + 1] = cy / cl; fc[f * 3 + 2] = cz / cl;
+    }
+  };
+  const pd = (f, k) => fn[f * 3] * PULL[k][0] + fn[f * 3 + 1] * PULL[k][1] + fn[f * 3 + 2] * PULL[k][2];
+  const MAXIT = o.fast ? 0 : 160;
+  for (it = 0; it < MAXIT; it++) {
+    build();
+    if (it < 6 || !frozen) {
+      let Sc = new Float32Array(nf * NP);
+      for (let f = 0; f < nf; f++) for (let k = 0; k < NP; k++) Sc[f * NP + k] = 0.6 * pd(f, k) + 3.0 * (fc[f * 3] * PULL[k][0] + fc[f * 3 + 1] * PULL[k][1] + fc[f * 3 + 2] * PULL[k][2]);
+      for (let t = 0; t < 30; t++) { const T = new Float32Array(nf * NP); for (let f = 0; f < nf; f++) { const p0 = Fa.ptr[f], p1 = Fa.ptr[f + 1], n = p1 - p0; for (let k = 0; k < NP; k++) { let s = 0; for (let q = p0; q < p1; q++) s += Sc[Fa.ind[q] * NP + k]; T[f * NP + k] = 0.5 * Sc[f * NP + k] + 0.5 * s / n; } } Sc = T; }
+      for (let f = 0; f < nf; f++) { let b = 0; for (let k = 1; k < NP; k++) if (Sc[f * NP + k] > Sc[f * NP + b]) b = k; lab[f] = b; }
+      for (let t = 0; t < 3; t++) { const L2 = new Uint8Array(nf); for (let f = 0; f < nf; f++) { const cnt = new Uint8Array(NP); cnt[lab[f]] += 2; for (let q = Fa.ptr[f]; q < Fa.ptr[f + 1]; q++) cnt[lab[Fa.ind[q]]]++; let b = lab[f]; for (let k = 0; k < NP; k++) if (cnt[k] > cnt[b]) b = k; L2[f] = b; } lab = L2; }
+      if (it >= 5) frozen = lab.slice();
+      onProgress('Planning the mold pieces', 0.45 + 0.05 * it / 6); await chk();
+    } else lab = frozen.slice();
+    // local fix-up: a bad face joins a neighbouring piece it faces
+    for (let pass = 0; pass < 20; pass++) { let ch = 0; for (let f = 0; f < nf; f++) { if (pd(f, lab[f]) >= sinD) continue; let best = -1, bv = sinD; for (let q = Fa.ptr[f]; q < Fa.ptr[f + 1]; q++) { const k = lab[Fa.ind[q]]; const d = pd(f, k); if (d >= bv) { bv = d; best = k; } } if (best >= 0) { lab[f] = best; ch++; } } if (!ch) break; }
+    // islands: keep the biggest connected region of each piece
+    const comp = new Int32Array(nf).fill(-1), compSize = [], compLab = []; let nc = 0;
+    for (let f = 0; f < nf; f++) if (comp[f] < 0) { const st = [f]; comp[f] = nc; let sz = 0; while (st.length) { const g = st.pop(); sz++; for (let q = Fa.ptr[g]; q < Fa.ptr[g + 1]; q++) { const h = Fa.ind[q]; if (comp[h] < 0 && lab[h] === lab[f]) { comp[h] = nc; st.push(h); } } } compSize.push(sz); compLab.push(lab[f]); nc++; }
+    const bigOf = new Int32Array(NP).fill(-1); for (let c = 0; c < nc; c++) { const k = compLab[c]; if (bigOf[k] < 0 || compSize[c] > compSize[bigOf[k]]) bigOf[k] = c; }
+    const bad = new Uint8Array(nf); nbad = 0; minDraft = 1;
+    for (let f = 0; f < nf; f++) {
+      if (comp[f] !== bigOf[lab[f]]) { const cnt = new Uint8Array(NP); for (let q = Fa.ptr[f]; q < Fa.ptr[f + 1]; q++) cnt[lab[Fa.ind[q]]]++; let b = 0; for (let k = 1; k < NP; k++) if (cnt[k] > cnt[b]) b = k; lab[f] = b; }
+      const d = pd(f, lab[f]); if (d < minDraft) minDraft = d; if (d < sinD) bad[f] = 1;
+      if (bad[f]) nbad++;
+    }
+    if (!nbad) break;
+    let bv = new Float64Array(nv); for (let f = 0; f < nf; f++) if (bad[f]) { bv[F[f * 3]] = 1; bv[F[f * 3 + 1]] = 1; bv[F[f * 3 + 2]] = 1; }
+    bv = vsmooth(bv, 5); let mx = 0; for (let i = 0; i < nv; i++) mx = Math.max(mx, bv[i]);
+    for (let i = 0; i < nv; i++) scale[i] *= 1 - (it > 60 ? 0.4 : 0.25) * Math.min(1, bv[i] / mx * 4);
+    const sm = vsmooth(scale, 3); for (let i = 0; i < nv; i++) scale[i] = Math.min(scale[i], sm[i]);
+    if (it % 3 === 0) { onProgress(`Making it mold-safe (${nbad} faces left)`, 0.5 + 0.45 * Math.min(1, it / 40)); await chk(); }
+  }
+  build();
+  // final scale to the target size (widest extent)
+  let mn = [1e9, 1e9, 1e9], mxx = [-1e9, -1e9, -1e9]; for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], Vp[i * 3 + k]); mxx[k] = Math.max(mxx[k], Vp[i * 3 + k]); }
+  const ext = mxx.map((m, k) => m - mn[k]), ks = target / Math.max(...ext);
+  const pos = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) pos[i] = Vp[i] * ks;
+  const vh = new Map(); const cv = 0.02;
+  for (let i = 0; i < nv; i++) { const k = hk(Math.floor(W[i * 3] / cv), Math.floor(W[i * 3 + 1] / cv), Math.floor(W[i * 3 + 2] / cv)); (vh.get(k) || vh.set(k, []).get(k)).push(i); }
+  const radAt = v => { const ci = Math.floor(v[0] / cv), cj = Math.floor(v[1] / cv), ck = Math.floor(v[2] / cv); let best = 1e9, bi = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const L = vh.get(hk(ci + a, cj + b, ck + c)); if (!L) continue; for (const i of L) { const d = (W[i * 3] - v[0]) ** 2 + (W[i * 3 + 1] - v[1]) ** 2 + (W[i * 3 + 2] - v[2]) ** 2; if (d < best) { best = d; bi = i; } } }
+    return Math.hypot(Vp[bi * 3], Vp[bi * 3 + 1], Vp[bi * 3 + 2]); };
+  const solution = solPaths.map(p => { const a = new Float32Array(p.pts.length * 3);
+    let r0 = 0; p.pts.forEach((v, i) => { const r = p.under[i] ? r0 : radAt(v); r0 = r; const rr = (r + 0.25) * ks; a[i * 3] = v[0] * rr; a[i * 3 + 1] = v[1] * rr; a[i * 3 + 2] = v[2] * rr; }); return a; });
+  let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = -grooveS[i]; kept += g * scale[i]; wsum += g; }
+  const stats = { fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, iterations: it,
+    print: ext.map(e => e * ks), fired: ext.map(e => e * ks * S), cells: C.length, marks, faces: nf };
+  // design file for the production script
+  const grid = []; for (let la = -90; la <= 90; la += 2) for (let lo = -180; lo < 180; lo += 2) { const a = la * Math.PI / 180, b = lo * Math.PI / 180; grid.push(+bodyAt(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)).toFixed(4)); }
+  const design = { format: 'walnut-maze-design', version: 1, params: o, R0, target, groove: { CD, PR, points: Array.from(pts, v => +v.toFixed(6)), widths: wids.map(w => +w.toFixed(3)) },
+    rim: { half: rimHalf, height: rimH, crease }, roof: roofA, body: { lat0: -90, lon0: -180, step: 2, nlat: 91, nlon: 180, r: grid }, pulls: PULL, marks };
+  onProgress('Done', 1);
+  return { positions: pos, indices: F, labels: lab, stats, design, pulls: PULL, solMask, solution };
+}
+
+function toSTL(positions, indices) {
+  const nf = indices.length / 3, buf = new ArrayBuffer(84 + nf * 50), dv = new DataView(buf);
+  dv.setUint32(80, nf, true); let o = 84;
+  for (let f = 0; f < nf; f++) {
+    const a = indices[f * 3] * 3, b = indices[f * 3 + 1] * 3, c = indices[f * 3 + 2] * 3;
+    const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2], vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(o, nx / l, true); dv.setFloat32(o + 4, ny / l, true); dv.setFloat32(o + 8, nz / l, true); o += 12;
+    for (const v of [a, b, c]) { dv.setFloat32(o, positions[v], true); dv.setFloat32(o + 4, positions[v + 1], true); dv.setFloat32(o + 8, positions[v + 2] - 0, true); o += 12; }
+    o += 2;
+  }
+  return buf;
+}
+return { generate, toSTL, DEFAULTS };
+})();
+if (typeof module !== 'undefined') module.exports = WM;
