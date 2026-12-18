@@ -81,6 +81,12 @@ select,input[type=number]{min-height:44px;border-radius:8px;border:1px solid var
 .btn.hd{width:100%;min-height:52px;font-size:17px}
 #hdOut{font-size:14px;min-height:1.4em;margin:0}#hdOut.good{color:var(--ok)}#hdOut.bad{color:var(--warn)}
 fieldset[hidden],label[hidden],.row[hidden]{display:none}
+.actions.undo{grid-template-columns:1fr 1fr 1.6fr}.actions.undo .btn{min-height:38px;font-size:14px}
+.lib{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lib .card{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#111418;cursor:pointer;padding:0;text-align:left}
+.lib .card img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.lib .card span{display:block;font-size:12px;line-height:1.3;padding:4px 6px;background:var(--panel,#faf9f6);color:var(--ink,#222)}
+.lib .card .del{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:13px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:26px;cursor:pointer}
 .seg button:disabled{opacity:.35;cursor:default}
 details{border-top:1px solid var(--line);padding-top:12px}
 summary{cursor:pointer;font-weight:700;min-height:32px}
@@ -91,6 +97,11 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
   <div class="actions">
     <button class="btn primary" id="gen">Rebuild</button>
     <button class="btn" id="newMaze">New walnut</button>
+  </div>
+  <div class="actions undo">
+    <button class="btn" id="undo" disabled title="Undo (Ctrl/Cmd+Z)">Undo</button>
+    <button class="btn" id="redo" disabled title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+    <button class="btn" id="libSave">Save to library</button>
   </div>
   <div class="presets" aria-label="Presets" id="presets"></div>
 
@@ -106,7 +117,9 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
       <label>Surface<select id="texture"><option value="maze">Maze</option><option value="natural">Natural wrinkles</option></select></label>
     </div>
     <label>Seed<input type="number" id="seed" min="1" max="999999" step="1" value="7"></label>
-    <label class="chk"><input type="checkbox" id="pair">Matched pair: two walnuts, same shape, their own wrinkles</label>
+    <label class="chk"><input type="checkbox" id="pair">Matched pair (对): two walnuts</label>
+    <label id="pairModeL">Pair<select id="pairMode"><option value="own">Same shape, their own wrinkles</option><option value="mirror">Mirror twins</option></select></label>
+    <div class="row" id="similarRow"><label for="similar">How alike</label><output id="o_similar"></output><input type="range" id="similar" min="0" max="1" step="0.05" value="0.35"></div>
   </fieldset>
 
   <fieldset id="fsWrinkle"><legend>Wrinkles</legend>
@@ -144,13 +157,23 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
       <label>Mold pieces<select id="parts"><option value="6">6 pieces</option><option value="4">4 pieces</option></select></label>
       <label>Min. draft, °<input type="number" id="draft" min="1" max="6" step="0.5" value="3"></label>
     </div>
+    <label class="chk"><input type="checkbox" id="spareOn" checked>Spare (pour funnel) on the rim</label>
+    <label id="spareSpotL">Spare position<select id="spareSpot"><option value="ny">Base (−Y)</option><option value="py">Tip (+Y)</option><option value="nx">Side (−X)</option><option value="px">Side (+X)</option></select></label>
+    <div class="row spareRow"><label for="spareDia">Spare opening, fired</label><output id="o_spareDia"></output><input type="range" id="spareDia" min="5" max="14" step="0.5" value="8"></div>
+    <div class="row spareRow"><label for="spareTop">Funnel mouth, fired</label><output id="o_spareTop"></output><input type="range" id="spareTop" min="8" max="26" step="1" value="14"></div>
+    <div class="row spareRow"><label for="spareLen">Funnel length, fired</label><output id="o_spareLen"></output><input type="range" id="spareLen" min="6" max="24" step="1" value="12"></div>
     <label>Preview detail<select id="res"><option value="110">Standard</option><option value="150">Fine (slower)</option></select></label>
+  </fieldset>
+
+  <fieldset id="fsLib"><legend>Library</legend>
+    <p class="note" id="libNote">Designs you save are kept in this browser. Click one to bring it back.</p>
+    <div class="lib" id="lib"></div>
   </fieldset>
 
   <fieldset><legend>Save</legend>
     <button class="btn primary hd" id="buildHD" disabled>Build HD (print + mold kit)</button>
     <p id="hdOut" role="status" aria-live="polite"></p>
-    <p class="note">One press builds this exact walnut in full detail: a smooth print master with no visible facets, every face checked for draft and every pull path tested, then the mold pieces, parting lines and a guide sheet with the solution route, all in one zip. It takes about one to two minutes, a matched pair about twice that; keep the page open while it works.</p>
+    <p class="note">One press builds this exact walnut in full detail: a smooth print master with its spare, every face checked for draft and every pull path tested, then the mold pieces, parting lines, natch positions with a printable natch knob, and a guide sheet, all in one zip. It takes about one to two minutes, a matched pair about twice that; keep the page open while it works.</p>
     <div class="actions">
       <button class="btn" id="saveDesign" disabled>Design file</button>
       <button class="btn" id="saveStl" disabled>Preview STL</button>
@@ -162,8 +185,8 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
-<script src="src/core.js"></script>
-<script src="src/hd.js"></script>
+<script id="wm-core" src="src/core.js"></script>
+<script id="wm-hd" src="src/hd.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

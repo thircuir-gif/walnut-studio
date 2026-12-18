@@ -32,7 +32,7 @@ const DEFAULTS = {
   route: 'tunnel',                                 // 'tunnel' | 'two'
   parts: 6, draft: 3.0, res: 110,
   shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
-  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
+  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
 };
 // classic Chinese walnut shapes. Frame: seam (rim) in the plane z = 0, tip (尖) towards +Y, base towards -Y.
 // a = half-axes [width x, height y, thickness z]; p = squareness (2 = ellipsoid, >2 flatter ends);
@@ -170,7 +170,7 @@ async function generate(opts, onProgress = () => {}) {
     const tip = SH.tip[0] * Math.exp(-(1 - (x * tipD[0] + y * tipD[1] + z * tipD[2])) / SH.tip[1]);
     const ears = SH.ears * Math.pow(Math.abs(x), 6);
     let lump = o.lopsided * (0.03 * noise(x * 1.2 + 5, y * 1.2, z * 1.2, 2) + 0.012 * noise(x * 2.6 + 9, y * 2.6, z * 2.6, 2));
-    if (tw) lump += o.lopsided * 0.008 * tw(x * 1.4, y * 1.4, z * 1.4, 2);   // twins: same shape, a breath apart
+    if (tw) lump += o.lopsided * 0.008 * (1 - (o.similar ?? 0.35)) * tw(x * 1.4, y * 1.4, z * 1.4, 2);   // twins: same shape, a breath apart
     const lean = 0.03 * o.tilt * (x * tiltV[0] + y * tiltV[1] + z * tiltV[2]) ** 2;
     return R0 * (e + tip + ears + lump + lean + 0.03);
   };
@@ -309,7 +309,11 @@ async function generate(opts, onProgress = () => {}) {
     groove[i] = g * gk;
   }
   if (natural) {                    // natural walnut folds instead of the maze
-    const fold0 = SH ? SH.fold : [1.75, 0.08], fold = [fold0[0] / (o.foldSize || 1), fold0[1]], nz = tw || noise, RF = o.wrinkle / S;
+    const fold0 = SH ? SH.fold : [1.75, 0.08], fold = [fold0[0] / (o.foldSize || 1), fold0[1]], RF = o.wrinkle / S;
+    // twin B blends its own field with A's: similarity 1 = same wrinkles, 0 = only the same family
+    const sim = tw ? Math.min(1, Math.max(0, o.similar ?? 0.35)) : 1, sn = Math.hypot(sim, 1 - sim) || 1;
+    const nz = tw ? (x, y, z, oc) => (sim * noise(x, y, z, oc) + (1 - sim) * tw(x, y, z, oc)) / sn : noise;
+    const AX = tipD;
     const ridgedSoft = (x, y, z) => { let s = 0, a = 1, f = 1, ws = 0, prev = 1;
       for (let i = 0; i < 2; i++) { const v = nz(x * f + i * 31.7, y * f, z * f, 1) * 1.7; let n = Math.max(0, 1 - Math.sqrt(v * v + fold[1])) ** 1.25; n *= 0.5 + 0.5 * prev; prev = n; s += a * n; ws += a; a *= 0.28; f *= 2.05; }
       return s / ws; };
@@ -318,10 +322,15 @@ async function generate(opts, onProgress = () => {}) {
     for (let i = 0; i < nv; i++) {
       const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2];
       const prox = 1 - Math.min(1, Math.abs(z) / 0.6) ** 2, comp = 1 - 0.35 * prox;     // folds run out from the seam
+      // away from the seam the folds run from the base up toward the tip: squeeze latitude so ridges stretch along meridians
+      { const L = Math.hypot(x, y, z) || 1, h = (x * AX[0] + y * AX[1] + z * AX[2]) / L, lat = Math.asin(Math.max(-1, Math.min(1, h)));
+        const st = 1 / (1 + 0.9 * (1 - prox) * (0.6 + 0.4 * Math.max(0, -h))), lat2 = lat * st;
+        const ex = x / L - h * AX[0], ey = y / L - h * AX[1], ez = z / L - h * AX[2], el = Math.hypot(ex, ey, ez) || 1, k = Math.cos(lat2) / el;
+        var mx = (ex * k + Math.sin(lat2) * AX[0]) * L, my = (ey * k + Math.sin(lat2) * AX[1]) * L, mz = (ez * k + Math.sin(lat2) * AX[2]) * L; }
       const wx = noise(x * 2 + 1.7, y * 2, z * comp * 2, 3), wy = noise(x * 2, y * 2 + 8.3, z * comp * 2, 3), wz = noise(x * 2, y * 2, z * comp * 2 + 4.4, 3);
       const r1 = Math.abs(z) < 0.9 ? [0, 0, 1] : [1, 0, 0]; const t1 = norm([y * r1[2] - z * r1[1], z * r1[0] - x * r1[2], x * r1[1] - y * r1[0]]), t2 = [y * t1[2] - z * t1[1], z * t1[0] - x * t1[2], x * t1[1] - y * t1[0]];
-      let acc = 2 * ridgedSoft((x + 0.38 * wx) * fold[0], (y + 0.38 * wy) * fold[0], (z * comp + 0.38 * wz) * fold[0]), ws = 2;
-      for (const a of ang) { const ox = x + bl * (Math.cos(a) * t1[0] + Math.sin(a) * t2[0]), oy = y + bl * (Math.cos(a) * t1[1] + Math.sin(a) * t2[1]), oz = z + bl * (Math.cos(a) * t1[2] + Math.sin(a) * t2[2]);
+      let acc = 2 * ridgedSoft((mx + 0.38 * wx) * fold[0], (my + 0.38 * wy) * fold[0], (mz * comp + 0.38 * wz) * fold[0]), ws = 2;
+      for (const a of ang) { const ox = mx + bl * (Math.cos(a) * t1[0] + Math.sin(a) * t2[0]), oy = my + bl * (Math.cos(a) * t1[1] + Math.sin(a) * t2[1]), oz = mz + bl * (Math.cos(a) * t1[2] + Math.sin(a) * t2[2]);
         acc += ridgedSoft((ox + 0.38 * wx) * fold[0], (oy + 0.38 * wy) * fold[0], (oz * comp + 0.38 * wz) * fold[0]); ws++; }
       rel[i] = acc / ws;
       if ((i & 32767) === 0) await chk();
@@ -331,7 +340,10 @@ async function generate(opts, onProgress = () => {}) {
       let r = (rel[i] - med) / span; const ua = Math.abs(zmm[i]);
       const em = o.rim ? sstep((ua - (rimHalf + 0.05)) / 0.30) : 1;          // nothing on the rim
       if (o.rim && r > 0) { const pk = Math.min(1, Math.max(0, (ua - rimHalf) / 2)); r *= 0.45 + 0.55 * pk * pk * (3 - 2 * pk); }
-      groove[i] = RF * r * em;
+      // deeper toward the base (底), calmer toward the tip (尖)
+      const hh = W[i * 3] * AX[0] + W[i * 3 + 1] * AX[1] + W[i * 3 + 2] * AX[2];
+      const zone = (1 + 0.28 * Math.max(0, -hh)) * (1 - 0.4 * sstep((hh - 0.72) / 0.22));
+      groove[i] = RF * r * em * zone;
     }
   }
   // solution mask: vertices inside the solution corridor
@@ -450,6 +462,14 @@ async function generate(opts, onProgress = () => {}) {
     for (let i = 0; i < nv; i++) { const rb = (body[i] + band[i]) * ks, rg = scale[i] * grooveS[i] * ks;
       for (let k = 0; k < 3; k++) { base[i * 3 + k] = W[i * 3 + k] * rb; grv[i * 3 + k] = W[i * 3 + k] * rg; } }
     hd = { base, grv }; }
+  if (o.mirror) {               // mirror twin: reflect across the YZ plane; the +X and -X pieces swap
+    const flipX = a => { for (let i = 0; i < a.length; i += 3) a[i] = -a[i]; };
+    flipX(pos); solution.forEach(flipX); if (hd) { flipX(hd.base); flipX(hd.grv); }
+    for (let f = 0; f < nf; f++) { const t = F[f * 3 + 1]; F[f * 3 + 1] = F[f * 3 + 2]; F[f * 3 + 2] = t; }
+    const [ia, ib] = NP === 6 ? [0, 1] : [2, 3]; for (let f = 0; f < nf; f++) lab[f] = lab[f] === ia ? ib : lab[f] === ib ? ia : lab[f];
+    for (const k in marks) if (Array.isArray(marks[k]) && marks[k].length === 3) marks[k] = [-marks[k][0], marks[k][1], marks[k][2]];
+    for (const k of ['top', 'bottom']) if (marks[k]) for (const j in marks[k]) if (Array.isArray(marks[k][j]) && marks[k][j].length === 3) marks[k][j] = [-marks[k][j][0], marks[k][j][1], marks[k][j][2]];
+  }
   onProgress('Done', 1);
   return { positions: pos, indices: F, labels: lab, stats, design, pulls: PULL, solMask, solution, hd };
 }
@@ -467,6 +487,70 @@ function toSTL(positions, indices) {
   }
   return buf;
 }
-return { generate, toSTL, DEFAULTS, SHAPES };
+// ---------- spare (pour funnel) and natches ----------
+// Lathe mesh around axis d from point c: profile = [[distance along d, radius], ...], capped at both ends
+function lathe(c, d, prof, seg = 48) {
+  const u = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  let e1 = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]]; const l = Math.hypot(...e1); e1 = e1.map(v => v / l);
+  const e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
+  const P = [], I = [], n = prof.length;
+  for (const [t, r] of prof) for (let k = 0; k < seg; k++) { const a = k / seg * Math.PI * 2, ca = Math.cos(a) * r, sa = Math.sin(a) * r;
+    P.push(c[0] + d[0] * t + e1[0] * ca + e2[0] * sa, c[1] + d[1] * t + e1[1] * ca + e2[1] * sa, c[2] + d[2] * t + e1[2] * ca + e2[2] * sa); }
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < seg; k++) { const a = i * seg + k, b = i * seg + (k + 1) % seg, c2 = a + seg, d2 = b + seg; I.push(a, b, d2, a, d2, c2); }
+  const c0 = P.length / 3; P.push(c[0] + d[0] * prof[0][0], c[1] + d[1] * prof[0][0], c[2] + d[2] * prof[0][0]);
+  const c1 = P.length / 3; P.push(c[0] + d[0] * prof[n - 1][0], c[1] + d[1] * prof[n - 1][0], c[2] + d[2] * prof[n - 1][0]);
+  for (let k = 0; k < seg; k++) { I.push(c0, (k + 1) % seg, k); I.push(c1, (n - 1) * seg + k, (n - 1) * seg + (k + 1) % seg); }
+  return { positions: new Float32Array(P), indices: new Uint32Array(I) };
+}
+const SPARE_SPOTS = { px: [1, 0, 0], nx: [-1, 0, 0], py: [0, 1, 0], ny: [0, -1, 0] };
+// Funnel on the seam, along the pull of the piece that faces it, so its walls always have draft.
+// opts: spot ('px'|'nx'|'py'|'ny'), dia (fired mm, where it meets the walnut), top (fired mm, funnel mouth), len (fired mm)
+function spare(r, opts) {
+  const p = r.design.params, k = 1 / (1 - p.shrink / 100), d = SPARE_SPOTS[opts.spot] || [0, -1, 0];
+  const piece = r.pulls.findIndex(q => q[0] === d[0] && q[1] === d[1] && q[2] === d[2]);
+  if (piece < 0) return { error: 'No mold piece pulls that way with ' + p.parts + ' pieces.' };
+  const P = r.positions, R = opts.dia * k / 2, Rt = Math.max(opts.top, opts.dia + 1) * k / 2, L = opts.len * k;
+  // where the walnut surface is along this axis (outermost point inside the funnel footprint), and who owns the footprint
+  let reach = 0, foreign = 0; const F = r.indices, own = new Uint8Array(P.length / 3).fill(255);
+  for (let f = 0; f < F.length / 3; f++) for (let q = 0; q < 3; q++) own[F[f * 3 + q]] = r.labels[f];
+  for (let i = 0; i < P.length / 3; i++) { const t = P[i * 3] * d[0] + P[i * 3 + 1] * d[1] + P[i * 3 + 2] * d[2]; if (t <= 0) continue;
+    const ox = P[i * 3] - d[0] * t, oy = P[i * 3 + 1] - d[1] * t, oz = P[i * 3 + 2] - d[2] * t; if (Math.hypot(ox, oy, oz) > R * 1.05) continue;
+    if (t > reach) reach = t; if (own[i] !== piece) foreign++; }
+  const t0 = reach - 3 * k, slope = Math.tan(5 * Math.PI / 180);
+  // straight-ish neck (5° draft) through the walnut and a little beyond, then the funnel
+  const neckEnd = reach + Math.min(L * 0.35, 4 * k);
+  const m = lathe([0, 0, 0], d, [[t0, Math.max(0.5, R - (reach - t0) * slope)], [reach, R], [neckEnd, R + (neckEnd - reach) * slope], [reach + L, Math.max(Rt, R + (L) * slope)]]);
+  return { ...m, piece, axis: d, reach, foreign };
+}
+// natch positions: two per parting face, off-centre so the pieces only go together one way
+function natches(r, opts = {}) {
+  const P = r.positions, F = r.indices, lab = r.labels, nf = F.length / 3, nv = P.length / 3, k = 1 / (1 - r.design.params.shrink / 100);
+  const off = (opts.offset ?? 12) * k, emap = new Map(), byPair = new Map();
+  for (let f = 0; f < nf; f++) for (let q = 0; q < 3; q++) { const a = F[f * 3 + q], b = F[f * 3 + (q + 1) % 3], key = a < b ? a * nv + b : b * nv + a, g = emap.get(key);
+    if (g === undefined) emap.set(key, f); else { emap.delete(key); if (lab[g] !== lab[f]) { const pk = Math.min(lab[g], lab[f]) * 8 + Math.max(lab[g], lab[f]);
+      let L = byPair.get(pk); if (!L) byPair.set(pk, L = []); L.push((P[a * 3] + P[b * 3]) / 2, (P[a * 3 + 1] + P[b * 3 + 1]) / 2, (P[a * 3 + 2] + P[b * 3 + 2]) / 2); } } }
+  const out = [];
+  for (const [pk, L] of byPair) {
+    const n = L.length / 3; if (n < 6) continue;
+    let cx = 0, cy = 0, cz = 0; for (let i = 0; i < n; i++) { cx += L[i * 3]; cy += L[i * 3 + 1]; cz += L[i * 3 + 2]; } cx /= n; cy /= n; cz /= n;
+    // main direction of the parting line (power iteration on its covariance)
+    let v = [1, 0.3, 0.2]; for (let it = 0; it < 20; it++) { const w = [0, 0, 0];
+      for (let i = 0; i < n; i++) { const x = L[i * 3] - cx, y = L[i * 3 + 1] - cy, z = L[i * 3 + 2] - cz, dt = x * v[0] + y * v[1] + z * v[2]; w[0] += x * dt; w[1] += y * dt; w[2] += z * dt; }
+      const l = Math.hypot(...w) || 1; v = w.map(c => c / l); }
+    const pr = []; for (let i = 0; i < n; i++) pr.push([(L[i * 3] - cx) * v[0] + (L[i * 3 + 1] - cy) * v[1] + (L[i * 3 + 2] - cz) * v[2], i]); pr.sort((a, b) => a[0] - b[0]);
+    for (const qt of [0.22, 0.68]) {
+      const i = pr[Math.floor(qt * (n - 1))][1], x = L[i * 3], y = L[i * 3 + 1], z = L[i * 3 + 2], rr = Math.hypot(x, y, z) || 1;
+      const pos = [x + x / rr * off, y + y / rr * off, z + z / rr * off];
+      if (opts.avoid && Math.hypot(pos[0] - opts.avoid[0], pos[1] - opts.avoid[1], pos[2] - opts.avoid[2]) < opts.avoidR) continue;
+      out.push({ pieces: [Math.floor(pk / 8), pk % 8], pos, onLine: [x, y, z] });
+    }
+  }
+  return out;
+}
+// printable natch knob: a dome that stands proud of the first piece's parting face, with an undercut anchor that stays in the plaster
+function natchKnob() {
+  return lathe([0, 0, 0], [0, 0, 1], [[-7, 0.01], [-7, 7.5], [-4.5, 7.5], [-4, 5.5], [0, 5.5], [0, 6], [2.5, 5.6], [4.2, 4.2], [5.2, 2.6], [5.6, 0.01]], 64);
+}
+return { generate, toSTL, DEFAULTS, SHAPES, spare, natches, natchKnob, lathe, SPARE_SPOTS };
 })();
 if (typeof module !== 'undefined') module.exports = WM;

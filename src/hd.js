@@ -133,6 +133,10 @@ function stlOf(P, F, faces) {               // faces: optional list of face ids
   return new Uint8Array(buf);
 }
 const enc = s => new TextEncoder().encode(s);
+function merge(a, b) {            // two meshes in one (separate shells)
+  if (!b) return a; const n = a.P.length / 3, P = new Float32Array(a.P.length + b.P.length), F = new Uint32Array(a.F.length + b.F.length);
+  P.set(a.P); P.set(b.P, a.P.length); F.set(a.F); for (let i = 0; i < b.F.length; i++) F[a.F.length + i] = b.F[i] + n; return { P, F };
+}
 const f4 = x => x.toFixed(4);
 
 async function build(params, onProgress = () => {}, signal) {
@@ -194,9 +198,21 @@ async function build(params, onProgress = () => {}, signal) {
   const S = { P: SP, F: SF };
   // 5. files
   onProgress('HD: writing the files', 0.82); await chk();
-  const p = r.design.params, name = (p.shape && p.shape !== 'round' ? `walnut_${p.shape}_` : 'walnut_') + (p.texture === 'natural' ? 'natural' : 'maze_' + p.style) + `_seed${p.seed}_${p.parts}pc_${p.fired}mm` + (params.pair ? '_' + 'AB'[params.twin || 0] : '');
-  const files = [];
-  files.push([name + '_SMOOTH.stl', stlOf(S.P, S.F)]); await chk();
+  const p = r.design.params, name = (p.shape && p.shape !== 'round' ? `walnut_${p.shape}_` : 'walnut_') + (p.texture === 'natural' ? 'natural' : 'maze_' + p.style) + `_seed${p.seed}_${p.parts}pc_${p.fired}mm` + (params.pair ? '_' + 'AB'[params.pairTwin || 0] : '');
+  const files = [], WM = WMHD.WM;
+  // spare (pour funnel) on the seam, owned by the piece that pulls along its axis
+  let sp = null, spWarn = '';
+  if (params.spare && params.spare.on) {
+    const q = WM.spare(r, params.spare);
+    if (q.error) spWarn = q.error; else {
+      const Ps = new Float32Array(q.positions); for (let i = 0; i < Ps.length; i += 3) for (let k = 0; k < 3; k++) Ps[i + k] -= off[k];
+      sp = { P: Ps, F: q.indices, piece: q.piece, axis: q.axis, tip: [q.axis[0] * (q.reach + params.spare.len * 1.2 / (1 - p.shrink / 100)) - off[0], q.axis[1] * (q.reach + params.spare.len * 1.2 / (1 - p.shrink / 100)) - off[1], q.axis[2] * (q.reach + params.spare.len * 1.2 / (1 - p.shrink / 100)) - off[2]] };
+      if (q.foreign) spWarn = 'The funnel footprint touches a neighbouring piece; consider a smaller diameter.';
+      files.push([name + '_spare.stl', stlOf(sp.P, sp.F)]);
+    }
+  }
+  const master = merge(S, sp);
+  files.push([name + '_SMOOTH.stl', stlOf(master.P, master.F)]); await chk();
   const names = NAMES[NP];
   files.push([name + '_mold_pieces.mtl', enc(names.map((nm, k) => `newmtl ${nm}\nKd ${(COLS[k][0] / 255).toFixed(3)} ${(COLS[k][1] / 255).toFixed(3)} ${(COLS[k][2] / 255).toFixed(3)}\nKa 0 0 0\nKs 0 0 0\nd 1\nillum 1\n`).join('\n'))]);
   { const parts = [`# Walnut maze master, mm, Z up, resting on Z=0. ${NP} plaster pieces, one group each, named by pull direction.\nmtllib ${name}_mold_pieces.mtl\n`];
@@ -204,17 +220,26 @@ async function build(params, onProgress = () => {}, signal) {
     parts.push(s.join('')); s = [];
     for (let k = 0; k < NP; k++) { parts.push(`g ${names[k]}\nusemtl ${names[k]}\n`);
       for (let f = 0; f < ncf; f++) if (labC[f] === k) { s.push(`f ${Fc[f * 3] + 1} ${Fc[f * 3 + 1] + 1} ${Fc[f * 3 + 2] + 1}\n`); if (s.length > 20000) { parts.push(s.join('')); s = []; } }
-      parts.push(s.join('')); s = []; }
+      parts.push(s.join('')); s = [];
+      if (sp && sp.piece === k) { const base = Vc.length / 3 + 1; parts.push(`# spare (pour funnel)\n`);
+        for (let i = 0; i < sp.P.length; i += 3) parts.push(`v ${f4(sp.P[i])} ${f4(sp.P[i + 1])} ${f4(sp.P[i + 2])}\n`);
+        for (let i = 0; i < sp.F.length; i += 3) parts.push(`f ${sp.F[i] + base} ${sp.F[i + 1] + base} ${sp.F[i + 2] + base}\n`); } }
     files.push([name + '_mold_pieces.obj', enc(parts.join(''))]); }
   await chk();
-  for (let k = 0; k < NP; k++) { const sel = []; for (let f = 0; f < ncf; f++) if (labC[f] === k) sel.push(f); files.push([`piece_${names[k]}.stl`, stlOf(Vc, Fc, sel)]); }
+  for (let k = 0; k < NP; k++) { const sel = []; for (let f = 0; f < ncf; f++) if (labC[f] === k) sel.push(f); const pc = { P: Vc, F: new Uint32Array(sel.flatMap(f => [Fc[f * 3], Fc[f * 3 + 1], Fc[f * 3 + 2]])) };
+    const m = sp && sp.piece === k ? merge(pc, sp) : pc; files.push([`piece_${names[k]}.stl`, stlOf(m.P, m.F)]); }
+  // natches: two per parting face, 12 mm (fired) outside the parting line, kept clear of the spare
+  const natch = WM.natches(r, { offset: 12, avoid: sp ? sp.tip.map((v, k) => v + off[k]) : null, avoidR: 16 / (1 - p.shrink / 100) })
+    .map((n, i) => ({ id: 'N' + (i + 1), pieces: n.pieces, pos: n.pos.map((v, k) => v - off[k]) }));
+  files.push([name + '_natches.csv', enc('id,between,x_mm,y_mm,z_mm\n' + natch.map(n => `${n.id},${names[n.pieces[0]][0]}+${names[n.pieces[1]][0]},${n.pos.map(f4).join(',')}`).join('\n') + '\n')]);
+  { const kb = WM.natchKnob(); files.push(['natch_knob.stl', stlOf(kb.positions, kb.indices)]); }
   { const nbC = faceAdj(Fc, Vc.length / 3), used = new Map(), V = [], L = [];
     const id = v => { let i = used.get(v); if (i === undefined) { i = used.size + 1; used.set(v, i); V.push(`v ${f4(Vc[v * 3])} ${f4(Vc[v * 3 + 1])} ${f4(Vc[v * 3 + 2])}\n`); } return i; };
     for (let f = 0; f < ncf; f++) for (let q = 0; q < 3; q++) { const h = nbC[f * 3 + q]; if (h > f && labC[h] !== labC[f]) L.push(`l ${id(Fc[f * 3 + q])} ${id(Fc[f * 3 + (q + 1) % 3])}\n`); }
     files.push([name + '_parting_lines.obj', enc('# Parting lines between mold pieces, same coordinates as the master\n' + V.join('') + L.join(''))]); }
   files.push([name + '_design.json', enc(JSON.stringify(r.design))]);
   const secs = Math.round((Date.now() - t0) / 1000);
-  return { name, files, stats, NP, names, labels: LABELS[NP], cols: COLS, coarse: { P: Vc, F: Fc, lab: labC, solMask: r.solMask, solution: r.solution.map(a => { const b = new Float32Array(a); for (let i = 0; i < b.length; i += 3) for (let k = 0; k < 3; k++) b[i + k] -= off[k]; return b; }) },
+  return { name, files, stats, spare: sp, spWarn, natch, NP, names, labels: LABELS[NP], cols: COLS, coarse: { P: Vc, F: Fc, lab: labC, solMask: r.solMask, solution: r.solution.map(a => { const b = new Float32Array(a); for (let i = 0; i < b.length; i += 3) for (let k = 0; k < 3; k++) b[i + k] -= off[k]; return b; }) },
     design: r.design, marks: r.stats.marks, secs, isl };
 }
 

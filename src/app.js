@@ -1,8 +1,8 @@
 {
 const $ = id => document.getElementById(id);
-const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize'];
+const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen'];
 const fmt = { spacing: v => v.toFixed(2) + ' mm', width: v => Math.round(v * 100) + '% of spacing', depth: v => v.toFixed(2) + ' mm', wobble: v => v.toFixed(2) + ' mm',
-  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%' };
+  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
 const SHAPE_NAME = { round: 'Round', lion: '狮子头 Lion head', tiger: '虎头 Tiger head', hat: '官帽 Official\'s hat', heart: '鸡心 Heart', lantern: '灯笼 Lantern' };
 const CLASSIC = { fired: 42, rimWidth: 2.2, rimHeight: 1.3, texture: 'natural' };
 const PRESETS = [
@@ -17,13 +17,20 @@ const PRESETS = [
 ];
 const read = () => ({
   seed: Math.max(1, parseInt($('seed').value) || 1), style: $('style').value, route: $('route').value, rim: $('rim').checked,
-  shape: $('shape').value, texture: $('texture').value, pair: $('pair').checked,
+  shape: $('shape').value, texture: $('texture').value, pair: $('pair').checked, pairMode: $('pairMode').value, spareOn: $('spareOn').checked, spareSpot: $('spareSpot').value,
   fired: +$('fired').value || 45, shrink: +$('shrink').value || 0, parts: +$('parts').value, draft: +$('draft').value || 3, res: +$('res').value,
   ...Object.fromEntries(NUM.map(k => [k, +$(k).value])) });
 const write = p => { for (const [k, v] of Object.entries(p)) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; } syncOut(); };
 const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = fmt[k](+$(k).value)); $('rimWidth').disabled = $('rimHeight').disabled = !$('rim').checked;
   const nat = $('texture').value === 'natural'; $('fsWrinkle').hidden = !nat; $('fsMaze').hidden = nat; $('routeL').hidden = nat;
-  $('roundness').closest('.row').hidden = $('shape').value !== 'round'; };
+  $('roundness').closest('.row').hidden = $('shape').value !== 'round';
+  const pr = $('pair').checked; $('pairModeL').hidden = !pr; $('similarRow').hidden = !pr || $('pairMode').value !== 'own' || !nat;
+  const four = $('parts').value === '4'; for (const o of $('spareSpot').options) o.disabled = four && (o.value === 'py' || o.value === 'ny');
+  if (four && $('spareSpot').selectedOptions[0].disabled) $('spareSpot').value = 'nx';
+  $('spareSpotL').hidden = !$('spareOn').checked; document.querySelectorAll('.spareRow').forEach(e => e.hidden = !$('spareOn').checked); };
+const spareOf = p => ({ on: p.spareOn, spot: p.spareSpot, dia: p.spareDia, top: p.spareTop, len: p.spareLen });
+// the two walnuts of a pair: B is the mirror of A, or its own wrinkles/maze
+const twinOpts = (p, j) => j === 0 ? { twin: 0 } : p.pairMode === 'mirror' ? { twin: 0, mirror: true } : { twin: 1 };
 try { const saved = JSON.parse(localStorage.getItem('wm-params') || 'null'); if (saved) write(saved); } catch (e) {}
 syncOut();
 
@@ -56,7 +63,24 @@ function paint() {
     } else for (let i = 0; i < col.length / 3; i++) { const t = view === 'sol' ? m[i] : 0; col[i * 3] = P0[0] + (C0[0] - P0[0]) * t; col[i * 3 + 1] = P0[1] + (C0[1] - P0[1]) * t; col[i * 3 + 2] = P0[2] + (C0[2] - P0[2]) * t; }
     mesh.geometry.getAttribute('color').needsUpdate = true; });
   paths.forEach(p => p.group.visible = view === 'sol');
+  meshes.forEach((mesh, j) => { const ex = mesh.userData.extras; if (!ex) return; ex.dots.visible = view === 'parts';
+    if (ex.spare) ex.spare.material.color.setRGB(...(view === 'parts' ? lin(PAL[ex.piece]) : lin(PORC))); });
   for (const [id, v] of [['vPorc', 'porc'], ['vSol', 'sol'], ['vParts', 'parts']]) $(id).setAttribute('aria-pressed', view === v);
+}
+const dotMat = new THREE.MeshBasicMaterial({ color: 0xd8342a }), dotGeo = new THREE.SphereGeometry(1.3, 14, 10);
+function showExtras() {         // spare funnel (all views) and natch spots (Mold pieces view)
+  const p = read();
+  meshes.forEach((mesh, j) => { const r = results[j], c = mesh.userData.c, old = mesh.userData.extras;
+    if (old) { mesh.remove(old.group); if (old.spare) { old.spare.geometry.dispose(); old.spare.material.dispose(); } }
+    const group = new THREE.Group(), ex = { group, dots: new THREE.Group(), spare: null, piece: 0 }; group.add(ex.dots); group.position.set(-c.x, -c.y, -c.z);
+    let avoid = null;
+    if (p.spareOn) { const q = WM.spare(r, spareOf(p));
+      if (!q.error) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.positions, 3)); g.setIndex(new THREE.BufferAttribute(q.indices, 1)); g.computeVertexNormals();
+        ex.spare = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0 })); ex.piece = q.piece; group.add(ex.spare);
+        avoid = q.axis.map(v => v * (q.reach + p.spareLen * 1.2 / (1 - p.shrink / 100))); } }
+    for (const n of WM.natches(r, { offset: 12, avoid, avoidR: 16 / (1 - p.shrink / 100) })) { const d = new THREE.Mesh(dotGeo, dotMat); d.position.set(...n.onLine); ex.dots.add(d); }
+    mesh.add(group); mesh.userData.extras = ex; });
+  paint();
 }
 function show(rs) {
   meshes.forEach(m => { scene.remove(m); m.geometry.dispose(); }); paths.forEach(p => p.tube.geometry.dispose()); paths = [];
@@ -66,7 +90,7 @@ function show(rs) {
     g.setAttribute('position', new THREE.BufferAttribute(r.positions, 3)); g.setIndex(new THREE.BufferAttribute(r.indices, 1));
     g.computeVertexNormals(); g.computeBoundingBox(); const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z);
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(r.positions.length), 3));
-    const mesh = new THREE.Mesh(g, mat); if (r.design.params.shape === 'round') mesh.rotation.x = -Math.PI / 2; else mesh.rotation.y = Math.PI / 2; /* classic walnuts: tip up, seam facing you */ mesh.position.x = (j - (rs.length - 1) / 2) * gap; scene.add(mesh);
+    const mesh = new THREE.Mesh(g, mat); mesh.userData.c = c.clone(); if (r.design.params.shape === 'round') mesh.rotation.x = -Math.PI / 2; else mesh.rotation.y = Math.PI / 2; /* classic walnuts: tip up, seam facing you */ mesh.position.x = (j - (rs.length - 1) / 2) * gap; scene.add(mesh);
     // solution paths: a tube that grows along the route, with a bead at its head
     r.solution.forEach(a => {
       const pts = []; for (let i = 0; i < a.length; i += 9) pts.push(new THREE.Vector3(a[i] - c.x, a[i + 1] - c.y, a[i + 2] - c.z));
@@ -79,7 +103,7 @@ function show(rs) {
     return mesh; });
   results = rs; result = rs[0];
   const hasSol = rs.some(r => r.solution.length); $('vSol').disabled = !hasSol; if (!hasSol && view === 'sol') view = 'porc';
-  paint();
+  showExtras();
   if (fittedFor !== rs.length) { camera.position.setLength(Math.max(...rs[0].stats.print) * (rs.length > 1 ? 4.6 : 3.4)); fittedFor = rs.length; }
 }
 $('vPorc').onclick = () => { view = 'porc'; paint(); };
@@ -103,10 +127,10 @@ const prog = (m, f) => { $('chip').textContent = m; $('prog').classList.add('on'
 async function build(fast) {
   if (token) token.cancelled = true;
   const my = token = { cancelled: false }; running = true;
-  const p = read(); if (!fast) { try { localStorage.setItem('wm-params', JSON.stringify(p)); } catch (e) {} }
+  const p = read(); if (!fast) { try { localStorage.setItem('wm-params', JSON.stringify(p)); } catch (e) {} commitHist(); }
   try {
     const n = p.pair ? 2 : 1, rs = [];
-    for (let j = 0; j < n; j++) rs.push(await WM.generate({ ...p, twin: j, fast, res: fast ? (n > 1 ? 40 : 48) : p.res, signal: my },
+    for (let j = 0; j < n; j++) rs.push(await WM.generate({ ...p, ...twinOpts(p, j), fast, res: fast ? (n > 1 ? 40 : 48) : p.res, signal: my },
       fast ? () => {} : (m, f) => prog((n > 1 ? `Walnut ${'AB'[j]}: ` : '') + m, (j + f) / n)));
     if (my !== token) return;
     show(rs); stats(rs.map(r => r.stats), p);
@@ -121,8 +145,10 @@ function live() {                      // while a control moves
   fullTimer = setTimeout(full, 700);
 }
 function full() { clearTimeout(fullTimer); pendingFast = false; build(false).then(() => {}); if (token) token.full = true; }
-NUM.forEach(k => { $(k).addEventListener('input', () => { syncOut(); live(); }); $(k).addEventListener('change', () => { clearTimeout(fullTimer); fullTimer = setTimeout(full, 250); }); });
-for (const id of ['seed', 'style', 'route', 'rim', 'fired', 'shrink', 'parts', 'draft', 'res', 'texture', 'pair']) $(id).addEventListener('change', () => { syncOut(); live(); });
+const SPAREK = ['spareDia', 'spareTop', 'spareLen'];
+for (const id of ['spareOn', 'spareSpot']) $(id).addEventListener('change', () => { syncOut(); showExtras(); });
+NUM.forEach(k => { if (SPAREK.includes(k)) { $(k).addEventListener('input', () => { syncOut(); showExtras(); }); return; } $(k).addEventListener('input', () => { syncOut(); live(); }); $(k).addEventListener('change', () => { clearTimeout(fullTimer); fullTimer = setTimeout(full, 250); }); });
+for (const id of ['seed', 'style', 'route', 'rim', 'fired', 'shrink', 'parts', 'draft', 'res', 'texture', 'pair', 'pairMode']) $(id).addEventListener('change', () => { syncOut(); live(); });
 $('shape').addEventListener('change', () => { const sh = $('shape').value, was = $('shape').dataset.was || 'round';
   if (sh !== 'round' && was === 'round') write(CLASSIC);                       // classic shapes start as natural walnuts at 42 mm
   if (sh === 'round' && was !== 'round') write({ fired: 45, rimWidth: 2.0, rimHeight: 0.8, texture: 'maze' });
@@ -130,6 +156,35 @@ $('shape').addEventListener('change', () => { const sh = $('shape').value, was =
 $('presets').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join('');
 $('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pr = PRESETS[+b.dataset.i][1]; write({ shape: 'round', texture: 'maze', pair: false, fired: 45, rimWidth: 2.0, rimHeight: 0.8, ...pr }); $('shape').dataset.was = $('shape').value; live(); });
 $('gen').onclick = full;
+// ---------- undo / redo ----------
+let hist = [], hpos = -1, histMuted = false;
+function commitHist() { if (histMuted) return; const cur = JSON.stringify(read()); if (hist[hpos] === cur) return; hist = hist.slice(0, hpos + 1); hist.push(cur); if (hist.length > 80) hist.shift(); hpos = hist.length - 1; histBtns(); }
+function histBtns() { $('undo').disabled = hpos <= 0; $('redo').disabled = hpos >= hist.length - 1; }
+function histGo(d) { const t = hpos + d; if (t < 0 || t >= hist.length) return; hpos = t; histMuted = true; write(JSON.parse(hist[hpos])); $('shape').dataset.was = $('shape').value; syncOut(); histBtns(); live(); setTimeout(() => histMuted = false, 900); }
+$('undo').onclick = () => histGo(-1); $('redo').onclick = () => histGo(1);
+document.addEventListener('keydown', e => { if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return; if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox') return; e.preventDefault(); histGo(e.shiftKey ? 1 : -1); });
+// ---------- library (kept in this browser) ----------
+const LIBK = 'wm-library';
+const libLoad = () => { try { return JSON.parse(localStorage.getItem(LIBK) || '[]'); } catch (e) { return []; } };
+const libStore = L => { try { localStorage.setItem(LIBK, JSON.stringify(L)); return true; } catch (e) { return false; } };
+function libRender() { const L = libLoad(), box = $('lib'); box.textContent = '';
+  $('libNote').textContent = L.length ? 'Kept in this browser. Click one to bring it back.' : 'Nothing saved yet. "Save to library" keeps the current design here, in this browser.';
+  for (const it of L) { const b = document.createElement('div'); b.className = 'card'; b.tabIndex = 0; b.setAttribute('role', 'button');
+    const im = document.createElement('img'); im.alt = ''; if (/^data:image\/jpeg;base64,/.test(it.thumb)) im.src = it.thumb;
+    const t = document.createElement('span'); t.textContent = it.name; const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Remove from library';
+    del.onclick = e => { e.stopPropagation(); libStore(libLoad().filter(x => x.id !== it.id)); libRender(); };
+    const open = () => { write(it.params); $('shape').dataset.was = $('shape').value; syncOut(); live(); };
+    b.onclick = open; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    b.append(im, t, del); box.append(b); } }
+$('libSave').onclick = () => {
+  const p = read(); renderer.render(scene, camera);
+  const c = document.createElement('canvas'); c.width = 240; c.height = 180; const x = c.getContext('2d'), src = renderer.domElement, sw = src.width, sh = src.height, side = Math.min(sw, sh * 4 / 3);
+  x.drawImage(src, (sw - side) / 2, (sh - side * 0.75) / 2, side, side * 0.75, 0, 0, 240, 180);
+  const name = (p.shape === 'round' ? 'Maze' : SHAPE_NAME[p.shape].split(' ')[0]) + (p.texture === 'natural' && p.shape === 'round' ? ' natural' : '') + ' #' + p.seed + (p.pair ? (p.pairMode === 'mirror' ? ' mirror pair' : ' pair') : '');
+  const L = libLoad(); L.unshift({ id: Date.now().toString(36), name, params: p, thumb: c.toDataURL('image/jpeg', 0.8), at: new Date().toISOString() });
+  if (!libStore(L.slice(0, 60))) { $('libNote').textContent = 'This browser would not keep it (storage full or blocked).'; return; }
+  libRender(); $('libSave').textContent = 'Saved'; setTimeout(() => $('libSave').textContent = 'Save to library', 1200); };
+libRender();
 $('newMaze').onclick = () => { $('seed').value = 1 + Math.floor(Math.random() * 99999); live(); };
 $('shape').dataset.was = $('shape').value; syncOut();
 function stats(ss, p) {
@@ -184,17 +239,31 @@ function guideImages(H) {
   const l1 = new THREE.DirectionalLight(0xffffff, 0.75); l1.position.set(-0.5, 0.6, 0.65); cam.add(l1);
   const l2 = new THREE.DirectionalLight(0xffffff, 0.25); l2.position.set(0.7, 0.1, 0.5); cam.add(l2);
   const tubes = new THREE.Group(); m.add(tubes); tubes.visible = false;
+  let spm = null;
+  if (H.spare) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(H.spare.P, 3)); sg.setIndex(new THREE.BufferAttribute(H.spare.F, 1)); sg.computeVertexNormals();
+    spm = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ color: 0xffffff })); m.add(spm); }
+  const nd = new THREE.Group(); m.add(nd); const ng = new THREE.SphereGeometry(1.6, 16, 12), nmat = new THREE.MeshBasicMaterial({ color: 0xd8342a });
+  for (const n of H.natch) { const d = new THREE.Mesh(ng, nmat); d.position.set(...n.pos); d.userData = n; nd.add(d); }
+  nd.visible = false;
   for (const a of solution) { const pts = []; for (let i = 0; i < a.length; i += 9) pts.push(new THREE.Vector3(a[i], a[i + 1], a[i + 2]));
     pts.push(new THREE.Vector3(a[a.length - 3], a[a.length - 2], a[a.length - 1]));
     tubes.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.3, 6, false), new THREE.MeshBasicMaterial({ color: 0xff9a10 }))); }
   const lin = v => (v / 255) ** 2.2, PC = [232, 228, 218].map(lin), CB = [38, 74, 190].map(lin), GR = [219, 219, 214].map(lin);
   const paintWith = fn => { for (let f = 0; f < nf; f++) for (let q = 0; q < 3; q++) col.set(fn(f, F[f * 3 + q]), (f * 3 + q) * 3); g.attributes.color.needsUpdate = true; };
-  const shot = (d, up = [0, 0, 1]) => { const v = new THREE.Vector3(...d).normalize(); cam.position.copy(v.multiplyScalar(300)); cam.up.set(...up); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); gl.render(scene, cam);
-    const cv = document.createElement('canvas'); cv.width = cv.height = S; cv.getContext('2d').drawImage(gl.domElement, 0, 0); return cv; };
+  const ext2 = Math.max(ext.x, ext.y, ext.z) * (H.natch.length || H.spare ? 0.95 : 0.6); cam.left = cam.bottom = -ext2; cam.right = cam.top = ext2; cam.updateProjectionMatrix();
+  const shot = (d, up = [0, 0, 1], natchFor = -1) => { const v = new THREE.Vector3(...d).normalize(); cam.position.copy(v.multiplyScalar(300)); cam.up.set(...up); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+    nd.children.forEach(o => o.visible = natchFor >= 0 && o.userData.pieces.includes(natchFor)); nd.visible = natchFor >= 0; gl.render(scene, cam);
+    const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'); x.drawImage(gl.domElement, 0, 0);
+    if (natchFor >= 0) { x.font = '600 17px Figtree, system-ui, sans-serif'; x.fillStyle = '#b3241c';
+      for (const o of nd.children) if (o.visible) { const w = new THREE.Vector3(); o.getWorldPosition(w); w.project(cam); x.fillText(o.userData.id, (w.x + 1) / 2 * S + 6, (1 - w.y) / 2 * S - 6); } }
+    return cv; };
   const upFor = d => Math.abs(d[2]) > 0.5 ? [0, 1, 0] : [0, 0, 1];
   const panels = [];
   const label = (cv, t, sub) => { const x = cv.getContext('2d'); x.fillStyle = '#282828'; x.font = '600 28px Figtree, system-ui, sans-serif'; x.fillText(t, 18, 40); if (sub) { x.font = '20px Figtree, system-ui, sans-serif'; x.fillStyle = '#555'; x.fillText(sub, 18, 68); } return cv; };
-  H.labels.forEach((t, k) => { const cc = H.cols[k].map(lin).map(v => Math.min(1, v * 1.15)); paintWith(f => lab[f] === k ? cc : GR); panels.push(label(shot(H.pullDirs[k], upFor(H.pullDirs[k])), t, 'seen from the pull direction')); });
+  H.labels.forEach((t, k) => { const cc = H.cols[k].map(lin).map(v => Math.min(1, v * 1.15)); paintWith(f => lab[f] === k ? cc : GR);
+    if (spm) spm.material.color.setRGB(...(H.spare.piece === k ? cc : GR));
+    panels.push(label(shot(H.pullDirs[k], upFor(H.pullDirs[k]), k), t, 'seen from the pull direction' + (H.spare && H.spare.piece === k ? ', holds the spare' : ''))); });
+  if (spm) spm.material.color.setRGB(...PC);
   const D34 = [0.55, -0.72, 0.42];
   paintWith(() => PC); panels.push(label(shot(D34), 'Finished form')); const preview = [shot([0, -1, 0.0001]), shot(D34), shot([0, 0, 1], [0, 1, 0])];
   if (solution.length) {
@@ -212,13 +281,15 @@ function guideImages(H) {
   const title = (p.shape && p.shape !== 'round' ? SHAPE_NAME[p.shape].toUpperCase() : 'WALNUT') + (p.texture === 'natural' ? '' : ' MAZE') + (H.pairTag ? '  ' + H.pairTag : '');
   const L = [title, `seed ${p.seed}, ${p.texture === 'natural' ? 'natural wrinkles' : p.style + ' maze'}, ${p.parts}-part slip mold`, '', `Shrinkage ${p.shrink}%`,
     `Print ${st.print.map(v => v.toFixed(1)).join(' × ')} mm`, `Fired ≈ ${st.fired.map(v => v.toFixed(1)).join(' × ')} mm`,
-    `Min. draft ${st.minDraft.toFixed(1)}°, groove depth kept ${Math.round(st.kept * 100)}%`,
+    `Min. draft ${st.minDraft.toFixed(1)}°, ${p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
     `${(st.triangles / 1e6).toFixed(2)}M triangles; ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked`, ''];
   if (mk.entry) L.push(`Entry (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `Exit (bottom) at ${az(mk.exit)}`);
   else if (mk.top) L.push('Two mazes, entry and exit of each at the rim');
   else L.push(`Tip (尖) toward +Y, seam in the XY plane`, `Wrinkle depth ${p.wrinkle} mm fired`);
-  L.push('(angle from +X toward +Y)', '', 'Spare (pour hole): add in the mold.');
-  L.forEach((t, i) => { x.font = i === 0 ? '700 28px Figtree, system-ui, sans-serif' : '21px Figtree, system-ui, sans-serif'; x.fillText(t, 26, 48 + i * 34); });
+  L.push('(angle from +X toward +Y)', '');
+  if (H.spare) L.push(`Spare: Ø ${p.spare.dia} mm opening, ${p.spare.top} mm funnel, on the rim`, `   in piece ${H.names[H.spare.piece][0]}; it is part of the master`); else L.push('Spare: none modelled, add it in the mold');
+  L.push(`Natches: ${H.natch.length} red spots, N1–N${H.natch.length}, 12 mm out`, '   from the parting line (fired), 2 per face');
+  L.forEach((t, i) => { x.font = i === 0 ? '700 26px Figtree, system-ui, sans-serif' : '19px Figtree, system-ui, sans-serif'; x.fillText(t, 24, 44 + i * 30); });
   panels.push(notes);
   const cols = Math.ceil(panels.length / 2), sheet = document.createElement('canvas'); sheet.width = S * cols; sheet.height = S * 2;
   const sx = sheet.getContext('2d'); sx.fillStyle = '#ececea'; sx.fillRect(0, 0, sheet.width, sheet.height);
@@ -226,6 +297,27 @@ function guideImages(H) {
   const pv = document.createElement('canvas'); pv.width = S * 3; pv.height = S; preview.forEach((cv, i) => pv.getContext('2d').drawImage(cv, i * S, 0));
   g.dispose(); tubes.children.forEach(t => t.geometry.dispose()); gl.dispose(); gl.forceContextLoss();
   return [sheet, pv];
+}
+// The HD build runs in a background worker so the page stays responsive; if this browser or view
+// won't start one, it runs on the page as before.
+let workerOK = typeof Worker !== 'undefined', workerURL = null;
+const srcOf = async id => { const el = document.getElementById(id); if (el.textContent.trim()) return el.textContent; return (await fetch(el.src)).text(); };
+const WORKER_MAIN = `WMHD.WM = WM;
+self.onmessage = async e => { try {
+  const H = await WMHD.build(e.data, (m, f) => postMessage({ t: 'p', m, f }), {});
+  const bufs = new Set(), walk = o => { if (!o || typeof o !== 'object') return; if (ArrayBuffer.isView(o)) { bufs.add(o.buffer); return; } for (const k in o) walk(o[k]); };
+  walk(H.files); walk(H.coarse); walk(H.spare); postMessage({ t: 'done', H }, [...bufs]);
+} catch (err) { postMessage({ t: 'err', m: String((err && err.message) || err) }); } };`;
+async function makeWorker() { if (!workerURL) { const code = (await srcOf('wm-core')) + '\n' + (await srcOf('wm-hd')) + '\n' + WORKER_MAIN; workerURL = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); } return new Worker(workerURL); }
+function runHD(params, onProg, tok) {
+  return new Promise(async (res, rej) => {
+    const onPage = () => WMHD.build(params, onProg, tok).then(res, rej);
+    let w; try { if (!workerOK) throw new Error('no worker'); w = await makeWorker(); } catch (e) { workerOK = false; return onPage(); }
+    let started = false; const iv = setInterval(() => { if (tok.cancelled) { clearInterval(iv); w.terminate(); rej(new Error('cancelled')); } }, 200);
+    w.onmessage = e => { started = true; const d = e.data; if (d.t === 'p') return onProg(d.m, d.f); clearInterval(iv); w.terminate(); d.t === 'done' ? res(d.H) : rej(new Error(d.m)); };
+    w.onerror = e => { e.preventDefault?.(); clearInterval(iv); w.terminate(); if (!started) { workerOK = false; onPage(); } else rej(new Error(e.message || 'the background build stopped')); };
+    w.postMessage(JSON.parse(JSON.stringify(params)));
+  });
 }
 const pngOf = cv => new Promise(res => cv.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/png'));
 async function saveHD() {
@@ -245,19 +337,23 @@ hdBtn.onclick = async () => {
     const n = p.pair ? 2 : 1, entries = {}, sums = []; let allSafe = true, zipName = '';
     for (let j = 0; j < n; j++) {
       const who = n > 1 ? `Walnut ${'AB'[j]}: ` : '', f0 = j / n;
-      const H = await WMHD.build({ ...p, twin: j }, (m, f) => { const t = who + m.replace(/^HD: /, ''); prog('HD ' + t, f0 + f * 0.9 / n); hdOut.textContent = t + '…'; }, my);
+      const H = await runHD({ ...p, ...twinOpts(p, j), pairTwin: j, spare: spareOf(p) }, (m, f) => { const t = who + m.replace(/^HD: /, ''); prog('HD ' + t, f0 + f * 0.9 / n); hdOut.textContent = t + '…'; }, my);
       H.pullDirs = H.NP === 6 ? [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] : [[0,0,1],[0,0,-1],[1,0,0],[-1,0,0]];
       H.pairTag = n > 1 ? 'walnut ' + 'AB'[j] + ' of the pair' : '';
       prog('HD ' + who + 'drawing the guide sheet', f0 + 0.9 / n); await new Promise(r => setTimeout(r, 30));
       const [sheet, pv] = guideImages(H);
       H.files.push([H.name + '_mold_guide.png', await pngOf(sheet)], [H.name + '_preview.png', await pngOf(pv)]);
-      const st = H.stats; allSafe = allSafe && st.safe;
+      const st = H.stats; allSafe = allSafe && st.safe; if (H.spWarn) sums.push('Spare: ' + H.spWarn);
       const readme = [(n > 1 ? `WALNUT ${'AB'[j]} OF A MATCHED PAIR, HD build` : 'WALNUT, HD build'),
         `${SHAPE_NAME[p.shape]}, ${p.texture === 'natural' ? 'natural wrinkles' : p.style + ' maze'}, seed ${p.seed}, ${p.parts}-part slip mold, ${p.fired} mm fired, ${p.shrink}% shrinkage`, '',
         `${H.name}_SMOOTH.stl          smooth print master (mm, Z up, resting on Z=0), ${(st.triangles / 1e6).toFixed(2)}M triangles`,
         `${H.name}_mold_pieces.obj/.mtl colour-coded mold pieces, one group per piece, named by pull direction`,
         `piece_*.stl                    one surface patch per mold piece`,
         `${H.name}_parting_lines.obj   parting lines as line segments`,
+        H.spare ? `${H.name}_spare.stl            the spare (pour funnel) alone; it is also included in the master and in its mold piece` : 'No spare modelled: add the pour hole in the mold.',
+        `${H.name}_natches.csv         natch spots (x, y, z in mm, master coordinates), two per parting face`,
+        `natch_knob.stl                 printable natch: set the anchor into the soft plaster of the piece you pour first,`,
+        `                               dome standing proud on the parting face; the next piece forms the socket. Use soft soap as usual.`,
         `${H.name}_mold_guide.png      guide sheet for the mold maker` + (p.texture === 'natural' ? '' : ', with the solution route'),
         `${H.name}_preview.png         three views of the finished form`,
         `${H.name}_design.json         the design file`, '',

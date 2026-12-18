@@ -14,7 +14,8 @@ A generator for porcelain walnuts, either round maze balls carved with a single-
 - **Shapes a walnut around it.** You set roundness, lumps and irregularity, and lean. There's an optional clean, round rim at the seam, ready for painting, with a corridor running right beside it behind a thin wall.
 - **Makes it castable.** Every surface is assigned to one plaster mold piece (4 or 6). Groove depth is softened only where a piece couldn't release otherwise, until every face has the minimum draft toward its piece and nothing is hidden from its pull direction.
 - **Classic Chinese shapes.** 狮子头 lion head, 虎头 tiger head, 官帽 official's hat, 鸡心 chicken heart and 灯笼 lantern, with natural wrinkles or with the maze. Tip up, seam all round.
-- **Matched pairs.** Two walnuts with the same shape and their own wrinkles (or their own maze), built and saved together.
+- **Matched pairs (对).** Mirror twins, or the same shape with their own wrinkles and a "How alike" slider from near-identical to the same family. Built and saved together.
+- **Spare and natches.** A tapered pour funnel on the rim, placed where one piece pulls straight out; two off-centre natch spots per parting face, plus a printable natch knob.
 - **One-button HD build.** In the browser, no install: a smooth print master, every face checked for draft and every pull path tested, the mold kit and a guide sheet, in one zip.
 - **Shows the solution.** The solution corridor can be painted in cobalt, with an animated trail running from the entry to the exit.
 
@@ -25,17 +26,18 @@ Runs in any modern browser, with no install.
 | Group | Controls |
 |---|---|
 | Walnut | shape; surface (maze or natural wrinkles); seed and *New walnut*; matched pair |
-| Wrinkles | wrinkle depth (fired); wrinkle size |
+| Wrinkles | wrinkle depth (fired); wrinkle size (folds run from the base toward the tip, deeper at the base) |
 | Maze | style (organic brain coral or clean lattice); corridor spacing; groove width; groove depth (fired); hand-drawn waver |
 | Walnut body | roundness; lumps and irregularity; lean |
 | Rim and route | clean round rim on/off; rim width and height (fired); one route with a tunnel under the rim, or two separate mazes |
-| Size and mold | fired size; shrinkage %; 4 or 6 mold pieces; minimum draft; preview detail |
+| Size and mold | fired size; shrinkage %; 4 or 6 mold pieces; minimum draft; spare on/off, position, opening, funnel mouth and length; preview detail |
 
 - **Live update.** Dragging a slider reshapes the walnut immediately as a quick preview. When you let go, it is rebuilt in full detail and made mold-safe in the background.
 - **Views.** Porcelain, Solution (painted corridor plus animated trail), and Mold pieces (one colour per plaster piece).
 - **Stats.** Fired size, groove depth kept, minimum draft, a mold-safe badge and the number of route steps.
+- **Undo, redo and library.** Ctrl/Cmd+Z works too. *Save to library* keeps a design with a thumbnail, in this browser only.
 - **Saving.**
-  - **Build HD (print + mold kit)** makes one zip: the smooth master STL (about 1.9 million triangles, Z up, resting on Z = 0), the colour-coded OBJ of the mold pieces, one STL per piece, the parting lines, a guide sheet (with the solution route for mazes), a preview, the design file and a README with the checks. Every face of the smooth master is checked for draft and a pull is tested out of every face; where anything fails, the relief is softened locally and checked again. About 1–2 minutes, a pair about twice that.
+  - **Build HD (print + mold kit)** makes one zip: the smooth master STL (about 1.9 million triangles, Z up, resting on Z = 0), the colour-coded OBJ of the mold pieces, one STL per piece, the parting lines, the spare, natch positions (CSV) and a printable natch knob, a guide sheet (with the solution route for mazes and numbered natch spots), a preview, the design file and a README with the checks. Every face of the smooth master is checked for draft and a pull is tested out of every face; where anything fails, the relief is softened locally and checked again. It runs in a background worker so the page stays usable. About 1–2 minutes, a pair about twice that.
   - **Design file (.json)** feeds the production script below (round maze walnuts only).
   - **Preview STL** is a lighter mesh for a quick look in a slicer.
 
@@ -76,7 +78,8 @@ The live preview's "depth kept" figure is for the preview mesh. The HD build's R
 - **4 pieces:** top and bottom halves split on the rim, plus two side pieces. At the two places where the rim turns, no piece pulls straight out, so the walnut gets small shoulders there and a faint crease on the rim crest to mark the parting line. Expect more softening than with 6 pieces.
 - **Draft:** minimum 3° by default (adjustable).
 - **Tunnel:** the passage under the rim is an undercut by nature. The master leaves the two groove ends meeting the rim at the same spot, and you carve the short tunnel by hand at leather-hard. The guide sheet gives its angle.
-- **Pour hole:** none is modelled. Add the spare in the mold.
+- **Spare:** modelled on the rim, along the pull of the piece that holds it, so its walls have 5° draft.
+- **Natches:** two per parting face, off-centre so the pieces only go together one way, 12 mm (fired) out from the parting line. Set the printed knob's anchor into the first piece you pour; the next piece forms the socket.
 
 ## Repository layout
 
