@@ -1,14 +1,14 @@
 {
 const $ = id => document.getElementById(id);
-const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen'];
+const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder'];
 const fmt = { spacing: v => v.toFixed(2) + ' mm', width: v => Math.round(v * 100) + '% of spacing', depth: v => v.toFixed(2) + ' mm', wobble: v => v.toFixed(2) + ' mm',
-  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
+  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
 const SHAPE_NAME = { round: 'Round', lion: '狮子头 Lion head', tiger: '虎头 Tiger head', hat: '官帽 Official\'s hat', heart: '鸡心 Heart', lantern: '灯笼 Lantern' };
-const CLASSIC = { fired: 42, rimWidth: 2.2, rimHeight: 1.3, texture: 'natural' };
+const CLASSIC = { fired: 42, rimWidth: 3, rimHeight: 1.0, texture: 'natural' };
 const PRESETS = [
-  ['狮子头 pair', { shape: 'lion', texture: 'natural', pair: true, ...{ fired: 42, rimWidth: 2.2, rimHeight: 1.3 }, wrinkle: 2.5, foldSize: 1, lopsided: 0.5, tilt: 0.3 }],
-  ['虎头, sharp folds', { shape: 'tiger', texture: 'natural', pair: false, fired: 42, rimWidth: 2.0, rimHeight: 1.2, wrinkle: 2.8, foldSize: 0.85 }],
-  ['灯笼 maze', { shape: 'lantern', texture: 'maze', pair: false, fired: 42, rimWidth: 2.2, rimHeight: 1.3, spacing: 2.4, depth: 1.1 }],
+  ['狮子头 pair', { shape: 'lion', texture: 'natural', pair: true, ...{ fired: 42, rimWidth: 3, rimHeight: 1.0 }, wrinkle: 2.5, foldSize: 1, lopsided: 0.5, tilt: 0.3 }],
+  ['虎头, sharp folds', { shape: 'tiger', texture: 'natural', pair: false, fired: 42, rimWidth: 3, rimHeight: 1.1, wrinkle: 2.8, foldSize: 0.85 }],
+  ['灯笼 maze', { shape: 'lantern', texture: 'maze', pair: false, fired: 42, rimWidth: 3, rimHeight: 1.0, spacing: 2.4, depth: 1.1 }],
   ['Brain coral', { style: 'organic', spacing: 2.5, width: 0.48, depth: 1.1, wobble: 0.18, roundness: 0.6, lopsided: 0.5 }],
   ['Clean lattice', { style: 'lattice', spacing: 2.6, width: 0.46, depth: 1.1, wobble: 0.05, roundness: 0.7, lopsided: 0.3 }],
   ['Tiger plump', { style: 'organic', spacing: 3.2, width: 0.5, depth: 1.5, wobble: 0.25, roundness: 0.95, lopsided: 1.1, tilt: 0.2 }],
@@ -17,11 +17,13 @@ const PRESETS = [
 ];
 const read = () => ({
   seed: Math.max(1, parseInt($('seed').value) || 1), style: $('style').value, route: $('route').value, rim: $('rim').checked,
-  shape: $('shape').value, texture: $('texture').value, pair: $('pair').checked, pairMode: $('pairMode').value, spareOn: $('spareOn').checked, spareSpot: $('spareSpot').value,
+  rimStyle: $('rimStyle').value, shape: $('shape').value, texture: $('texture').value, pair: $('pair').checked, pairMode: $('pairMode').value, spareOn: $('spareOn').checked, spareSpot: $('spareSpot').value,
   fired: +$('fired').value || 45, shrink: +$('shrink').value || 0, parts: +$('parts').value, draft: +$('draft').value || 3, res: +$('res').value,
   ...Object.fromEntries(NUM.map(k => [k, +$(k).value])) });
 const write = p => { for (const [k, v] of Object.entries(p)) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; } syncOut(); };
-const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = fmt[k](+$(k).value)); $('rimWidth').disabled = $('rimHeight').disabled = !$('rim').checked;
+const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = tr(fmt[k](+$(k).value))); $('rimWidth').disabled = $('rimHeight').disabled = $('bead').disabled = $('shoulder').disabled = $('rimStyle').disabled = !$('rim').checked;
+  const flat = $('rimStyle').value === 'flat'; document.querySelectorAll('.flatRow').forEach(e => e.hidden = !flat);
+  $('rimWidthLab').textContent = tr(flat ? 'Flat top width, fired' : 'Rim width, fired');
   const nat = $('texture').value === 'natural'; $('fsWrinkle').hidden = !nat; $('fsMaze').hidden = nat; $('routeL').hidden = nat;
   $('roundness').closest('.row').hidden = $('shape').value !== 'round';
   const pr = $('pair').checked; $('pairModeL').hidden = !pr; $('similarRow').hidden = !pr || $('pairMode').value !== 'own' || !nat;
@@ -31,7 +33,8 @@ const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = fmt[k](+$(k).
 const spareOf = p => ({ on: p.spareOn, spot: p.spareSpot, dia: p.spareDia, top: p.spareTop, len: p.spareLen });
 // the two walnuts of a pair: B is the mirror of A, or its own wrinkles/maze
 const twinOpts = (p, j) => j === 0 ? { twin: 0 } : p.pairMode === 'mirror' ? { twin: 0, mirror: true } : { twin: 1 };
-try { const saved = JSON.parse(localStorage.getItem('wm-params') || 'null'); if (saved) write(saved); } catch (e) {}
+try { const saved = JSON.parse(localStorage.getItem('wm-params') || 'null'); if (saved) write({ ...saved, parts: 6 }); } catch (e) {}
+$('parts').value = '6';
 syncOut();
 
 // ---------- three.js stage ----------
@@ -104,7 +107,7 @@ function show(rs) {
   results = rs; result = rs[0];
   const hasSol = rs.some(r => r.solution.length); $('vSol').disabled = !hasSol; if (!hasSol && view === 'sol') view = 'porc';
   showExtras();
-  if (fittedFor !== rs.length) { camera.position.setLength(Math.max(...rs[0].stats.print) * (rs.length > 1 ? 4.6 : 3.4)); fittedFor = rs.length; }
+  if (fittedFor !== rs.length) { const L = Math.max(...rs[0].stats.print); controls.target.set(0, -L * 0.18, 0); camera.position.setLength(L * (rs.length > 1 ? 4.9 : 3.9)); controls.update(); fittedFor = rs.length; }
 }
 $('vPorc').onclick = () => { view = 'porc'; paint(); };
 $('vSol').onclick = () => { view = 'sol'; t0 = performance.now(); paint(); };
@@ -123,7 +126,7 @@ let t0 = performance.now();
 
 // ---------- live generation: quick preview while dragging, full mold-safe build when you let go ----------
 let token = null, running = false, pendingFast = false, fullTimer = 0;
-const prog = (m, f) => { $('chip').textContent = m; $('prog').classList.add('on'); $('busyBar').style.width = Math.round(f * 100) + '%'; };
+const prog = (m, f) => { $('chip').textContent = tr(m); $('prog').classList.add('on'); $('busyBar').style.width = Math.round(f * 100) + '%'; };
 async function build(fast) {
   if (token) token.cancelled = true;
   const my = token = { cancelled: false }; running = true;
@@ -135,8 +138,8 @@ async function build(fast) {
     if (my !== token) return;
     show(rs); stats(rs.map(r => r.stats), p);
     $('saveDesign').disabled = $('saveStl').disabled = fast || !dl;
-    $('chip').textContent = fast ? 'Live preview, mold check when you let go' : '';
-  } catch (e) { if (e.message !== 'cancelled') $('msg').textContent = 'Could not build this walnut: ' + e.message; }
+    $('chip').textContent = fast ? tr('Live preview, mold check when you let go') : '';
+  } catch (e) { if (e.message !== 'cancelled') $('msg').textContent = tr('Could not build this walnut: ' + e.message); }
   finally { if (my === token) { running = false; $('prog').classList.remove('on'); if (pendingFast) { pendingFast = false; build(true); } } }
 }
 function live() {                      // while a control moves
@@ -148,19 +151,19 @@ function full() { clearTimeout(fullTimer); pendingFast = false; build(false).the
 const SPAREK = ['spareDia', 'spareTop', 'spareLen'];
 for (const id of ['spareOn', 'spareSpot']) $(id).addEventListener('change', () => { syncOut(); showExtras(); });
 NUM.forEach(k => { if (SPAREK.includes(k)) { $(k).addEventListener('input', () => { syncOut(); showExtras(); }); return; } $(k).addEventListener('input', () => { syncOut(); live(); }); $(k).addEventListener('change', () => { clearTimeout(fullTimer); fullTimer = setTimeout(full, 250); }); });
-for (const id of ['seed', 'style', 'route', 'rim', 'fired', 'shrink', 'parts', 'draft', 'res', 'texture', 'pair', 'pairMode']) $(id).addEventListener('change', () => { syncOut(); live(); });
+for (const id of ['seed', 'style', 'route', 'rim', 'fired', 'shrink', 'parts', 'draft', 'res', 'texture', 'pair', 'pairMode', 'rimStyle']) $(id).addEventListener('change', () => { syncOut(); live(); });
 $('shape').addEventListener('change', () => { const sh = $('shape').value, was = $('shape').dataset.was || 'round';
   if (sh !== 'round' && was === 'round') write(CLASSIC);                       // classic shapes start as natural walnuts at 42 mm
-  if (sh === 'round' && was !== 'round') write({ fired: 45, rimWidth: 2.0, rimHeight: 0.8, texture: 'maze' });
+  if (sh === 'round' && was !== 'round') write({ fired: 45, rimWidth: 3, rimHeight: 0.8, texture: 'maze' });
   $('shape').dataset.was = sh; syncOut(); live(); });
 $('presets').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join('');
-$('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pr = PRESETS[+b.dataset.i][1]; write({ shape: 'round', texture: 'maze', pair: false, fired: 45, rimWidth: 2.0, rimHeight: 0.8, ...pr }); $('shape').dataset.was = $('shape').value; live(); });
+$('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const pr = PRESETS[+b.dataset.i][1]; write({ shape: 'round', texture: 'maze', pair: false, fired: 45, rimWidth: 3, rimHeight: 0.8, rimStyle: 'flat', bead: 0.15, shoulder: 2.5, ...pr }); $('shape').dataset.was = $('shape').value; live(); });
 $('gen').onclick = full;
 // ---------- undo / redo ----------
 let hist = [], hpos = -1, histMuted = false;
 function commitHist() { if (histMuted) return; const cur = JSON.stringify(read()); if (hist[hpos] === cur) return; hist = hist.slice(0, hpos + 1); hist.push(cur); if (hist.length > 80) hist.shift(); hpos = hist.length - 1; histBtns(); }
 function histBtns() { $('undo').disabled = hpos <= 0; $('redo').disabled = hpos >= hist.length - 1; }
-function histGo(d) { const t = hpos + d; if (t < 0 || t >= hist.length) return; hpos = t; histMuted = true; write(JSON.parse(hist[hpos])); $('shape').dataset.was = $('shape').value; syncOut(); histBtns(); live(); setTimeout(() => histMuted = false, 900); }
+function histGo(d) { const t = hpos + d; if (t < 0 || t >= hist.length) return; hpos = t; histMuted = true; write({ ...JSON.parse(hist[hpos]), parts: 6 }); $('shape').dataset.was = $('shape').value; syncOut(); histBtns(); live(); setTimeout(() => histMuted = false, 900); }
 $('undo').onclick = () => histGo(-1); $('redo').onclick = () => histGo(1);
 document.addEventListener('keydown', e => { if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return; if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox') return; e.preventDefault(); histGo(e.shiftKey ? 1 : -1); });
 // ---------- library (kept in this browser) ----------
@@ -168,12 +171,12 @@ const LIBK = 'wm-library';
 const libLoad = () => { try { return JSON.parse(localStorage.getItem(LIBK) || '[]'); } catch (e) { return []; } };
 const libStore = L => { try { localStorage.setItem(LIBK, JSON.stringify(L)); return true; } catch (e) { return false; } };
 function libRender() { const L = libLoad(), box = $('lib'); box.textContent = '';
-  $('libNote').textContent = L.length ? 'Kept in this browser. Click one to bring it back.' : 'Nothing saved yet. "Save to library" keeps the current design here, in this browser.';
+  $('libNote').textContent = tr(L.length ? 'Kept in this browser. Click one to bring it back.' : 'Nothing saved yet. "Save to library" keeps the current design here, in this browser.');
   for (const it of L) { const b = document.createElement('div'); b.className = 'card'; b.tabIndex = 0; b.setAttribute('role', 'button');
     const im = document.createElement('img'); im.alt = ''; if (/^data:image\/jpeg;base64,/.test(it.thumb)) im.src = it.thumb;
-    const t = document.createElement('span'); t.textContent = it.name; const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Remove from library';
+    const t = document.createElement('span'); t.textContent = it.name; const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = tr('Remove from library');
     del.onclick = e => { e.stopPropagation(); libStore(libLoad().filter(x => x.id !== it.id)); libRender(); };
-    const open = () => { write(it.params); $('shape').dataset.was = $('shape').value; syncOut(); live(); };
+    const open = () => { write({ ...it.params, parts: 6 }); $('shape').dataset.was = $('shape').value; syncOut(); live(); };
     b.onclick = open; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
     b.append(im, t, del); box.append(b); } }
 $('libSave').onclick = () => {
@@ -182,11 +185,12 @@ $('libSave').onclick = () => {
   x.drawImage(src, (sw - side) / 2, (sh - side * 0.75) / 2, side, side * 0.75, 0, 0, 240, 180);
   const name = (p.shape === 'round' ? 'Maze' : SHAPE_NAME[p.shape].split(' ')[0]) + (p.texture === 'natural' && p.shape === 'round' ? ' natural' : '') + ' #' + p.seed + (p.pair ? (p.pairMode === 'mirror' ? ' mirror pair' : ' pair') : '');
   const L = libLoad(); L.unshift({ id: Date.now().toString(36), name, params: p, thumb: c.toDataURL('image/jpeg', 0.8), at: new Date().toISOString() });
-  if (!libStore(L.slice(0, 60))) { $('libNote').textContent = 'This browser would not keep it (storage full or blocked).'; return; }
-  libRender(); $('libSave').textContent = 'Saved'; setTimeout(() => $('libSave').textContent = 'Save to library', 1200); };
+  if (!libStore(L.slice(0, 60))) { $('libNote').textContent = tr('This browser would not keep it (storage full or blocked).'); return; }
+  libRender(); $('libSave').textContent = tr('Saved'); setTimeout(() => $('libSave').textContent = tr('Save to library'), 1200); };
 libRender();
 $('newMaze').onclick = () => { $('seed').value = 1 + Math.floor(Math.random() * 99999); live(); };
 $('shape').dataset.was = $('shape').value; syncOut();
+let lastStats = null;
 function stats(ss, p) {
   const s = ss[0], fast = s.fast, bad = ss.reduce((t, x) => t + x.badFaces, 0), safe = !fast && bad === 0;
   const route = s.marks.steps ?? (s.marks.top ? (s.marks.top.steps + ' + ' + s.marks.bottom.steps) : null);
@@ -197,6 +201,8 @@ function stats(ss, p) {
     [fast ? 'Preview' : safe ? 'Mold-safe' : bad + ' faces', p.parts + ' pieces' + (ss.length > 1 ? ', both' : ''), fast ? '' : safe ? 'good' : 'bad'],
     route != null ? [String(route) + (ss.length > 1 ? ' / ' + (ss[1].marks.steps ?? '') : ''), 'route steps', ''] : [SHAPE_NAME[p.shape].split(' ')[0], ss.length > 1 ? 'matched pair' : 'shape', ''],
   ];
+  if (LANG === 'zh') items.forEach(it => { it[0] = tr(it[0]); it[1] = tr(it[1]); if (it[1] === 'shape' || it[1] === '形状') it[0] = it[0]; });
+  lastStats = [ss, p];
   $('stats').innerHTML = items.map(([b, t, c]) => `<div class="stat ${c}"><b>${b}</b><span>${t}</span></div>`).join('');
 }
 
@@ -206,12 +212,12 @@ const browserSave = { save: async ({ filename, data }) => { const blob = data in
 let dl = window.claude?.use ? null : browserSave;
 (async () => { if (window.claude?.use) { try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; } }
   if (result && !result.stats.fast) $('saveDesign').disabled = $('saveStl').disabled = !dl;
-  if (!dl) $('msg').textContent = 'Saving files is not available in this view.'; setTimeout(setHdLabel, 0); })();
+  if (!dl) $('msg').textContent = tr('Saving files is not available in this view.'); setTimeout(setHdLabel, 0); })();
 const tag = () => { const p = result.design.params; return (p.shape === 'round' ? '' : p.shape + '_') + (p.texture === 'natural' ? 'natural' : p.style) + `_seed${p.seed}_${p.parts}pc_${p.fired}mm` + (results.length > 1 ? '_pair' : ''); };
 async function save(name, data) {
-  if (!dl || !result) return; $('msg').textContent = 'Saving ' + name + '…';
-  try { await dl.save({ filename: name, data }); $('msg').textContent = 'Saved ' + name + '.'; }
-  catch (e) { $('msg').textContent = e.code === 'declined' ? 'Save cancelled.' : 'Could not save (' + (e.code || 'error') + ').'; }
+  if (!dl || !result) return; $('msg').textContent = tr('Saving ' + name + '…');
+  try { await dl.save({ filename: name, data }); $('msg').textContent = tr('Saved ' + name + '.'); }
+  catch (e) { $('msg').textContent = tr(e.code === 'declined' ? 'Save cancelled.' : 'Could not save (' + (e.code || 'error') + ').'); }
 }
 $('saveDesign').onclick = () => save(`walnut_design_${tag()}.json`, JSON.stringify(results.length > 1 ? { format: 'walnut-pair', walnuts: results.map(r => r.design) } : result.design));
 $('saveStl').onclick = () => { let P = result.positions, F = result.indices;
@@ -281,6 +287,7 @@ function guideImages(H) {
   const title = (p.shape && p.shape !== 'round' ? SHAPE_NAME[p.shape].toUpperCase() : 'WALNUT') + (p.texture === 'natural' ? '' : ' MAZE') + (H.pairTag ? '  ' + H.pairTag : '');
   const L = [title, `seed ${p.seed}, ${p.texture === 'natural' ? 'natural wrinkles' : p.style + ' maze'}, ${p.parts}-part slip mold`, '', `Shrinkage ${p.shrink}%`,
     `Print ${st.print.map(v => v.toFixed(1)).join(' × ')} mm`, `Fired ≈ ${st.fired.map(v => v.toFixed(1)).join(' × ')} mm`,
+    !p.rim ? 'No rim' : p.rimStyle === 'flat' ? `Rim: flat ${p.rimWidth} mm, ${p.rimHeight} mm high, bead ${p.bead} mm${p.parts === 4 ? ' (4° crown)' : ''}` : `Rim: round, ${p.rimWidth} mm wide, ${p.rimHeight} mm high`,
     `Min. draft ${st.minDraft.toFixed(1)}°, ${p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
     `${(st.triangles / 1e6).toFixed(2)}M triangles; ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked`, ''];
   if (mk.entry) L.push(`Entry (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `Exit (bottom) at ${az(mk.exit)}`);
@@ -322,8 +329,8 @@ function runHD(params, onProg, tok) {
 const pngOf = cv => new Promise(res => cv.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/png'));
 async function saveHD() {
   if (!hdZip) return;
-  try { await dl.save({ filename: hdZip.name, data: hdZip.blob }); hdOut.textContent = 'Saved ' + hdZip.name + '. ' + hdZip.summary; }
-  catch (e) { hdOut.textContent = (e.code === 'declined' ? 'Save cancelled. ' : 'Could not save (' + (e.code || 'error') + '). ') + 'Press the button to try again.'; }
+  try { await dl.save({ filename: hdZip.name, data: hdZip.blob }); hdOut.textContent = (LANG === 'zh' ? '已保存 ' + hdZip.name + '。' : 'Saved ' + hdZip.name + '. ') + hdZip.summary; }
+  catch (e) { hdOut.textContent = LANG === 'zh' ? (e.code === 'declined' ? '已取消保存。' : '无法保存（' + (e.code || 'error') + '）。') + '再按一次按钮重试。' : (e.code === 'declined' ? 'Save cancelled. ' : 'Could not save (' + (e.code || 'error') + '). ') + 'Press the button to try again.'; }
 }
 hdBtn.onclick = async () => {
   if (hdToken) { hdToken.cancelled = true; return; }
@@ -331,13 +338,13 @@ hdBtn.onclick = async () => {
   if (hdZip && hdKey === key) return saveHD();
   if (token) token.cancelled = true; clearTimeout(fullTimer);
   hdToken = { cancelled: false }; const my = hdToken; hdZip = null; lockPanel(true);
-  hdBtn.textContent = 'Cancel HD build'; hdBtn.classList.remove('primary');
+  hdBtn.textContent = tr('Cancel HD build'); hdBtn.classList.remove('primary');
   const t0 = performance.now();
   try {
     const n = p.pair ? 2 : 1, entries = {}, sums = []; let allSafe = true, zipName = '';
     for (let j = 0; j < n; j++) {
       const who = n > 1 ? `Walnut ${'AB'[j]}: ` : '', f0 = j / n;
-      const H = await runHD({ ...p, ...twinOpts(p, j), pairTwin: j, spare: spareOf(p) }, (m, f) => { const t = who + m.replace(/^HD: /, ''); prog('HD ' + t, f0 + f * 0.9 / n); hdOut.textContent = t + '…'; }, my);
+      const H = await runHD({ ...p, ...twinOpts(p, j), pairTwin: j, spare: spareOf(p) }, (m, f) => { const t = who + m.replace(/^HD: /, ''); prog('HD ' + t, f0 + f * 0.9 / n); hdOut.textContent = tr(t + '…'); }, my);
       H.pullDirs = H.NP === 6 ? [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]] : [[0,0,1],[0,0,-1],[1,0,0],[-1,0,0]];
       H.pairTag = n > 1 ? 'walnut ' + 'AB'[j] + ' of the pair' : '';
       prog('HD ' + who + 'drawing the guide sheet', f0 + 0.9 / n); await new Promise(r => setTimeout(r, 30));
@@ -360,28 +367,48 @@ hdBtn.onclick = async () => {
         `Checks on the smooth master: min. draft ${st.minDraft.toFixed(2)}°, each piece one region: ${st.piecesOk ? 'yes' : 'NO'},`,
         `pull paths blocked: ${st.blocked} of ${st.tested.toLocaleString('en')} (every face tested). Relief depth kept ${Math.round(st.kept * 100)}%.`,
         `Print ${st.print.map(v => v.toFixed(1)).join(' x ')} mm, fired about ${st.fired.map(v => v.toFixed(1)).join(' x ')} mm.`].join('\n');
-      H.files.push(['README.txt', new TextEncoder().encode(readme)]);
+      const ZHS = { round: '圆形迷宫球', lion: '狮子头', tiger: '虎头', hat: '官帽', heart: '鸡心', lantern: '灯笼' };
+      const readmeZh = [(n > 1 ? `一对核桃中的 ${'AB'[j]}，高清文件` : '核桃，高清文件'),
+        `${ZHS[p.shape]}，${p.texture === 'natural' ? '天然纹路' : (p.style === 'lattice' ? '规整' : '自然') + '迷宫'}，随机种子 ${p.seed}，6 块注浆石膏模，烧成 ${p.fired} 毫米，收缩率 ${p.shrink}%`, '',
+        `${H.name}_SMOOTH.stl          光滑打印母模（毫米，Z 轴向上，底部在 Z=0），${(st.triangles / 1e6).toFixed(2)}M 个三角面`,
+        `${H.name}_mold_pieces.obj/.mtl 按颜色区分的各块模，每块一组，以脱模方向命名`,
+        `piece_*.stl                    每块模对应的表面`,
+        `${H.name}_parting_lines.obj   分模线（线段）`,
+        H.spare ? `${H.name}_spare.stl            单独的注浆口（漏斗）；母模和它所在的那块模里也已包含` : '没有做注浆口：请在做模时加上。',
+        `${H.name}_natches.csv         定位榫位置（x, y, z，毫米，母模坐标），每个分模面两个`,
+        `natch_knob.stl                 可打印的定位榫：先浇的那块模，在石膏未干时把底座埋入，`,
+        `                               圆头露出分模面；下一块浇上去就形成凹位。照常涂肥皂水脱模剂。`,
+        `${H.name}_mold_guide.png      给做模师傅的说明图（英文）` + (p.texture === 'natural' ? '' : '，含迷宫解法路线'),
+        `${H.name}_preview.png         成品三视图`,
+        `${H.name}_design.json         设计文件`, '',
+        `光滑母模检查结果：最小拔模角 ${st.minDraft.toFixed(2)}°，每块模为一个整体：${st.piecesOk ? '是' : '否'}，`,
+        `受阻的脱模路径：${st.tested.toLocaleString('en')} 条中 ${st.blocked} 条（每个面都测试过）。纹路/沟槽深度保留 ${Math.round(st.kept * 100)}%。`,
+        `打印尺寸 ${st.print.map(v => v.toFixed(1)).join(' x ')} 毫米，烧成后约 ${st.fired.map(v => v.toFixed(1)).join(' x ')} 毫米。`].join('\n');
+      H.files.push(['README.txt', new TextEncoder().encode(readme + '\n\n' + '='.repeat(60) + '\n\n' + readmeZh + '\n')]);
       const dir = n > 1 ? H.name.replace(/_[AB]$/, '') + '_pair_HD/' + 'walnut_' + 'AB'[j] + '/' : H.name + '_HD/';
       for (const [nm, d] of H.files) entries[dir + nm] = [d, { level: /\.png$/.test(nm) ? 0 : 1 }];
       zipName = n > 1 ? H.name.replace(/_[AB]$/, '') + '_pair_HD.zip' : H.name + '_HD.zip';
-      sums.push(`${n > 1 ? 'AB'[j] + ': ' : ''}min. draft ${st.minDraft.toFixed(1)}°, ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked, pieces whole: ${st.piecesOk ? 'yes' : 'no'}`);
+      sums.push(LANG === 'zh' ? `${n > 1 ? 'AB'[j] + '：' : ''}最小拔模角 ${st.minDraft.toFixed(1)}°，${(st.tested / 1e6).toFixed(2)}M 条脱模路径中受阻 ${st.blocked} 条，每块模完整：${st.piecesOk ? '是' : '否'}` : `${n > 1 ? 'AB'[j] + ': ' : ''}min. draft ${st.minDraft.toFixed(1)}°, ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked, pieces whole: ${st.piecesOk ? 'yes' : 'no'}`);
       H.files.length = 0;
     }
     const safe = allSafe;
-    prog('HD: packing the zip', 0.94); hdOut.textContent = 'Packing the zip…'; await new Promise(r => setTimeout(r, 30));
+    prog('HD: packing the zip', 0.94); hdOut.textContent = tr('Packing the zip…'); await new Promise(r => setTimeout(r, 30));
     const zipped = fflate.zipSync(entries);
     const secs = Math.round((performance.now() - t0) / 1000);
-    const summary = sums.join('; ') + `. Built in ${Math.floor(secs / 60)} min ${secs % 60} s.`;
+    const summary = LANG === 'zh' ? sums.join('；') + `。用时 ${Math.floor(secs / 60)} 分 ${secs % 60} 秒。` : sums.join('; ') + `. Built in ${Math.floor(secs / 60)} min ${secs % 60} s.`;
     hdZip = { name: zipName, blob: new Blob([zipped], { type: 'application/zip' }), summary }; hdKey = key;
-    hdOut.textContent = (safe ? 'HD kit ready, mold-safe. ' : 'HD kit ready, but NOT fully mold-safe, check the README. ') + summary;
+    hdOut.textContent = (LANG === 'zh' ? (safe ? '高清套件已就绪，可脱模。' : '高清套件已就绪，但未完全通过脱模检查，请看 README。') : (safe ? 'HD kit ready, mold-safe. ' : 'HD kit ready, but NOT fully mold-safe, check the README. ')) + summary;
     hdOut.className = safe ? 'good' : 'bad';
     await saveHD();
-  } catch (e) { hdOut.className = ''; hdOut.textContent = e.message === 'cancelled' ? 'HD build cancelled.' : 'HD build failed: ' + e.message; }
+  } catch (e) { hdOut.className = ''; hdOut.textContent = tr(e.message === 'cancelled' ? 'HD build cancelled.' : 'HD build failed: ' + e.message); }
   finally { hdToken = null; lockPanel(false); syncOut(); $('saveDesign').disabled = $('saveStl').disabled = !dl || !result || result.stats.fast; $('prog').classList.remove('on'); $('chip').textContent = ''; setHdLabel(); }
 };
-function setHdLabel() { const fresh = hdZip && hdKey === JSON.stringify(read()); hdBtn.textContent = fresh ? 'Save HD kit again' : 'Build HD (print + mold kit)'; hdBtn.classList.add('primary'); hdBtn.disabled = !dl; }
+function setHdLabel() { const fresh = hdZip && hdKey === JSON.stringify(read()); hdBtn.textContent = tr(fresh ? 'Save HD kit again' : 'Build HD (print + mold kit)'); hdBtn.classList.add('primary'); hdBtn.disabled = !dl; }
 document.querySelector('.panel').addEventListener('input', () => { if (!hdToken) setHdLabel(); });
 document.querySelector('.panel').addEventListener('change', () => { if (!hdToken) setHdLabel(); });
 
 build(true).then(full);
+
+$('lang').onclick = () => { LANG = LANG === 'zh' ? 'en' : 'zh'; try { localStorage.setItem('wm-lang', LANG); } catch (e) {} applyLang(); syncOut(); libRender(); setHdLabel(); if (lastStats) stats(...lastStats); };
+applyLang(); syncOut(); libRender();
 }

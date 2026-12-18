@@ -47,7 +47,7 @@ button,select,input{font:inherit;color:inherit}
 <section class="stage" aria-label="3D preview">
  <div class="vp" id="vp">
   <canvas id="view"></canvas>
-  <div class="title"><h1>Walnut studio</h1><p>Maze balls and classic Chinese walnuts, softened until the plaster mold lets go.</p></div>
+  <div class="title"><h1>Walnut studio</h1><p>Maze balls and classic Chinese walnuts, softened until the plaster mold lets go.</p><button type="button" id="lang" class="lang" aria-label="切换到中文">中文</button></div>
   <div class="prog" id="prog"><i id="busyBar"></i></div><div class="chip" id="chip" role="status"></div>
  </div>
   <div class="hud">
@@ -81,6 +81,8 @@ select,input[type=number]{min-height:44px;border-radius:8px;border:1px solid var
 .btn.hd{width:100%;min-height:52px;font-size:17px}
 #hdOut{font-size:14px;min-height:1.4em;margin:0}#hdOut.good{color:var(--ok)}#hdOut.bad{color:var(--warn)}
 fieldset[hidden],label[hidden],.row[hidden]{display:none}
+.lang{position:relative;pointer-events:auto;margin-top:10px;z-index:5;min-height:36px;min-width:56px;padding:0 14px;border-radius:18px;border:1px solid rgba(255,255,255,.35);background:rgba(16,20,22,.6);color:#fff;font-size:15px;cursor:pointer}
+.lang:hover{background:rgba(255,255,255,.12)}
 .actions.undo{grid-template-columns:1fr 1fr 1.6fr}.actions.undo .btn{min-height:38px;font-size:14px}
 .lib{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .lib .card{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#111418;cursor:pointer;padding:0;text-align:left}
@@ -142,9 +144,12 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
   </fieldset>
 
   <fieldset><legend>Rim and route</legend>
-    <label class="chk"><input type="checkbox" id="rim" checked>Clean round rim at the seam</label>
-    <div class="row"><label for="rimWidth">Rim width, fired</label><output id="o_rimWidth"></output><input type="range" id="rimWidth" min="1" max="4" step="0.1" value="2"></div>
-    <div class="row"><label for="rimHeight">Rim height, fired</label><output id="o_rimHeight"></output><input type="range" id="rimHeight" min="0.3" max="1.6" step="0.05" value="0.8"></div>
+    <label class="chk"><input type="checkbox" id="rim" checked>Clean rim at the seam, for painting</label>
+    <label id="rimStyleL">Rim shape<select id="rimStyle"><option value="flat">Flat top, framed</option><option value="round">Round</option></select></label>
+    <div class="row"><label for="rimWidth" id="rimWidthLab">Flat top width, fired</label><output id="o_rimWidth"></output><input type="range" id="rimWidth" min="1" max="6" step="0.1" value="3"></div>
+    <div class="row"><label for="rimHeight">Rim height, fired</label><output id="o_rimHeight"></output><input type="range" id="rimHeight" min="0.3" max="2" step="0.05" value="0.8"></div>
+    <div class="row flatRow"><label for="bead">Frame bead, fired</label><output id="o_bead"></output><input type="range" id="bead" min="0" max="0.5" step="0.01" value="0.15"></div>
+    <div class="row flatRow"><label for="shoulder">Curve into the band, fired</label><output id="o_shoulder"></output><input type="range" id="shoulder" min="0.8" max="5" step="0.1" value="2.5"></div>
     <label id="routeL">Route<select id="route"><option value="tunnel">One route: entry on top, under the rim, exit below</option><option value="two">Two mazes: one per half</option></select></label>
   </fieldset>
 
@@ -154,7 +159,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
       <label>Shrinkage, %<input type="number" id="shrink" min="0" max="25" step="0.5" value="18"></label>
     </div>
     <div class="pair">
-      <label>Mold pieces<select id="parts"><option value="6">6 pieces</option><option value="4">4 pieces</option></select></label>
+      <label>Mold<select id="parts" disabled><option value="6">6 pieces</option></select></label>
       <label>Min. draft, °<input type="number" id="draft" min="1" max="6" step="0.5" value="3"></label>
     </div>
     <label class="chk"><input type="checkbox" id="spareOn" checked>Spare (pour funnel) on the rim</label>
@@ -187,6 +192,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 <script id="wm-core" src="src/core.js"></script>
 <script id="wm-hd" src="src/hd.js"></script>
+<script src="src/i18n.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

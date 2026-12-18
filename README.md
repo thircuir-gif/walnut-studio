@@ -11,12 +11,13 @@ A generator for porcelain walnuts, either round maze balls carved with a single-
 ## What it does
 
 - **Grows a maze on a sphere.** Each half of the walnut gets a perfect maze, meaning exactly one path between any two points. With the default route, you enter at the rim on the top half, wind across it, pass under the rim, wind across the bottom half and exit at the rim.
-- **Shapes a walnut around it.** You set roundness, lumps and irregularity, and lean. There's an optional clean, round rim at the seam, ready for painting, with a corridor running right beside it behind a thin wall.
-- **Makes it castable.** Every surface is assigned to one plaster mold piece (4 or 6). Groove depth is softened only where a piece couldn't release otherwise, until every face has the minimum draft toward its piece and nothing is hidden from its pull direction.
+- **Shapes a walnut around it.** You set roundness, lumps and irregularity, and lean. There's an optional clean rim at the seam, ready for painting: by default a flat band framed by a tiny bead, with the walnut curving softly into it, with a corridor running right beside it behind a thin wall.
+- **Makes it castable.** Every surface is assigned to one of six plaster mold pieces. Groove depth is softened only where a piece couldn't release otherwise, until every face has the minimum draft toward its piece and nothing is hidden from its pull direction.
 - **Classic Chinese shapes.** 狮子头 lion head, 虎头 tiger head, 官帽 official's hat, 鸡心 chicken heart and 灯笼 lantern, with natural wrinkles or with the maze. Tip up, seam all round.
 - **Matched pairs (对).** Mirror twins, or the same shape with their own wrinkles and a "How alike" slider from near-identical to the same family. Built and saved together.
 - **Spare and natches.** A tapered pour funnel on the rim, placed where one piece pulls straight out; two off-centre natch spots per parting face, plus a printable natch knob.
 - **One-button HD build.** In the browser, no install: a smooth print master, every face checked for draft and every pull path tested, the mold kit and a guide sheet, in one zip.
+- **English / 中文.** A switch under the title; the choice is remembered. The HD kit's README comes in both languages.
 - **Shows the solution.** The solution corridor can be painted in cobalt, with an animated trail running from the entry to the exit.
 
 ## Web tool (`index.html`)
@@ -29,8 +30,8 @@ Runs in any modern browser, with no install.
 | Wrinkles | wrinkle depth (fired); wrinkle size (folds run from the base toward the tip, deeper at the base) |
 | Maze | style (organic brain coral or clean lattice); corridor spacing; groove width; groove depth (fired); hand-drawn waver |
 | Walnut body | roundness; lumps and irregularity; lean |
-| Rim and route | clean round rim on/off; rim width and height (fired); one route with a tunnel under the rim, or two separate mazes |
-| Size and mold | fired size; shrinkage %; 4 or 6 mold pieces; minimum draft; spare on/off, position, opening, funnel mouth and length; preview detail |
+| Rim and route | clean rim on/off; flat framed top or round; flat top width, height, frame bead and the curve into the band (fired); one route with a tunnel under the rim, or two separate mazes |
+| Size and mold | fired size; shrinkage %; minimum draft (6-piece mold); spare on/off, position, opening, funnel mouth and length; preview detail |
 
 - **Live update.** Dragging a slider reshapes the walnut immediately as a quick preview. When you let go, it is rebuilt in full detail and made mold-safe in the background.
 - **Views.** Porcelain, Solution (painted corridor plus animated trail), and Mold pieces (one colour per plaster piece).
@@ -75,7 +76,6 @@ The live preview's "depth kept" figure is for the preview mesh. The HD build's R
 ## Mold logic in short
 
 - **6 pieces:** pulls along ±X, ±Y and ±Z (four sides plus top and bottom). The rim lies in the four side pieces and releases sideways.
-- **4 pieces:** top and bottom halves split on the rim, plus two side pieces. At the two places where the rim turns, no piece pulls straight out, so the walnut gets small shoulders there and a faint crease on the rim crest to mark the parting line. Expect more softening than with 6 pieces.
 - **Draft:** minimum 3° by default (adjustable).
 - **Tunnel:** the passage under the rim is an undercut by nature. The master leaves the two groove ends meeting the rim at the same spot, and you carve the short tunnel by hand at leather-hard. The guide sheet gives its angle.
 - **Spare:** modelled on the rim, along the pull of the piece that holds it, so its walls have 5° draft.
@@ -85,6 +85,7 @@ The live preview's "depth kept" figure is for the preview mesh. The HD build's R
 
 ```
 index.html                 web tool
+src/i18n.js                English / 中文 text for the page
 src/core.js                generator: maze, classic shapes, natural wrinkles, rim, mold-safe softening (draft and pull test), STL/design export
 src/hd.js                  HD build: smooth subdivision, softening on the smooth master, full checks, mold kit files
 src/app.js                 page: controls, live preview, 3D view, solution animation, saving
@@ -95,3 +96,15 @@ docs/                      screenshots and an example guide sheet
 ## GitHub Pages
 
 The tool runs from the repository root. In **Settings → Pages**, set *Build and deployment → Source* to **Deploy from a branch**, branch **main**, folder **/ (root)**.
+
+## 中文简介
+
+**核桃工作室**：为注浆瓷生成核桃造型。可以做迷宫球，也可以做经典文玩核桃（狮子头、虎头、官帽、鸡心、灯笼），表面为天然纹路或迷宫。程序会自动柔化纹路，保证 6 块石膏模都能顺利脱模（默认拔模角 3°）。
+
+- **边：** 默认是平顶边带，两侧有细细的边框，核桃表面柔和地过渡到边上，方便彩绘。
+- **配对（对）：** 镜像对，或同形但纹路各不相同（可调相似程度）。
+- **注浆口与定位榫：** 注浆口做在边上；每个分模面两个定位榫，并附可打印的定位榫。
+- **一键高清：** 在浏览器里生成光滑打印母模、各块模、分模线和说明图，打包成一个 zip；README 为中英双语。
+- **语言：** 标题下方的按钮可在 English / 中文 之间切换。
+
+在线使用：https://thircuir-gif.github.io/walnut-studio/

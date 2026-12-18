@@ -29,6 +29,7 @@ const DEFAULTS = {
   style: 'organic', spacing: 2.5, width: 0.46, depth: 1.1, wobble: 0.15,   // mm master spacing; width = groove radius / spacing; depth mm fired
   roundness: 0.6, lopsided: 0.5, tilt: 0.3,      // body
   rim: true, rimWidth: 2.0, rimHeight: 0.8,       // mm fired
+  rimStyle: 'flat', bead: 0.15, shoulder: 2.5,    // 'flat' | 'round'; flat rim: framing bead height and shoulder length, mm fired
   route: 'tunnel',                                 // 'tunnel' | 'two'
   parts: 6, draft: 3.0, res: 110,
   shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
@@ -129,6 +130,33 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = a => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
 
+// flat rim: a flat band framed by a tiny bead along each edge; past the bead the walnut surface rolls
+// away in a soft convex shoulder (no hard corner). With 4 pieces the halves split on the band, so the
+// band gets a 4° crown and the bead becomes a crisp little drop at the edge (a bead's inner side would lock).
+// Returns { f(u), half, start } with u = |arc distance from rim centre| in mm (master); half = total half-width,
+// start = where the shoulder has mostly blended into the walnut (wrinkles may begin fading in)
+function flatRimProfile(W2, H, bead, L, crease) {
+  const bh = Math.max(0, bead), bw = Math.max(0.35, bh * 10 / 3), half = W2 + bw / 2 + L;
+  const n = 3001, du = (half + 2) / (n - 1), raw = new Float64Array(2 * n - 1);
+  const crown = u => crease ? 0.075 * u : 0;     // keeps every bit of band and shoulder sloping toward its half
+  const h = u => { u = Math.abs(u); let v;
+    if (u <= W2) v = H;
+    else { const t = Math.min(1, (u - W2) / (L + bw / 2)); v = H * (1 - t * t) ** 2; }       // soft convex shoulder
+    v -= crown(u);
+    if (bh > 0) {
+      if (!crease) { const x = (u - W2) / (bw / 2); if (Math.abs(x) < 1) v += bh * Math.cos(Math.PI * x / 2) ** 2; }   // framing bead
+      else { const x = Math.min(1, Math.max(0, (u - W2 + bw / 2) / bw)); v += bh * (1 - x * x * (3 - 2 * x)); }       // crisp edge drop
+    }
+    return v; };
+  for (let i = 0; i < 2 * n - 1; i++) raw[i] = h((i - (n - 1)) * du);
+  const sig = 0.035 / du, kr = Math.ceil(sig * 4), ker = []; let ks = 0;
+  for (let i = -kr; i <= kr; i++) { const q = Math.exp(-0.5 * (i / sig) ** 2); ker.push(q); ks += q; }
+  const prof = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let a = 0, wsum = 0; for (let k = -kr; k <= kr; k++) { const j = i + n - 1 + k; if (j >= 0 && j < 2 * n - 1) { a += raw[j] * ker[k + kr]; wsum += ker[k + kr]; } } prof[i] = a / wsum; }
+  const end = prof[n - 1]; for (let i = 0; i < n; i++) prof[i] -= end;
+  return { f: u => { const x = Math.min(u / du, n - 1.001), i = Math.floor(x), fr = x - i; return prof[i] * (1 - fr) + prof[i + 1] * fr; }, half, start: W2 + bw / 2 + L * 0.45 };
+}
+
 // rounded band/rim profile (u = |arc distance from rim centre| in mm)
 function rimProfile(W2, H, crease) {
   const n = 2401, du = 12 / (n - 1), base = new Float64Array(2 * n - 1);
@@ -148,9 +176,12 @@ async function generate(opts, onProgress = () => {}) {
   const S = 1 - o.shrink / 100, target = o.fired / S;
   const R0 = target / 2 * 0.93;
   const CD = o.depth / S, PR = o.width * o.spacing;
-  const rimHalf = o.rim ? o.rimWidth / S / 2 : 0, rimH = o.rim ? o.rimHeight / S : 0;
+  const flatRim = o.rim && o.rimStyle === 'flat';
   const crease = o.rim && o.parts === 4;
-  const rimF = rimProfile(rimHalf, rimH, crease);
+  const FR = flatRim ? flatRimProfile(o.rimWidth / S / 2, o.rimHeight / S, Math.max(0, o.bead ?? 0.15) / S, Math.max(0.5, o.shoulder ?? 2.5) / S, crease) : null;
+  const rimHalf = !o.rim ? 0 : flatRim ? FR.half : o.rimWidth / S / 2, rimH = o.rim ? o.rimHeight / S : 0;
+  const rimF = flatRim ? FR.f : rimProfile(rimHalf, rimH, crease);
+  const rimEdge = flatRim ? FR.start : rimHalf;     // where grooves and wrinkles may begin
   onProgress('Building surface', 0.05); await chk();
   const mesh = cubeSphere(o.res), { W, F, nv, nf } = mesh;
 
@@ -182,16 +213,22 @@ async function generate(opts, onProgress = () => {}) {
     return R0 * (e + lump + lean);
   };
   const roofA = o.parts === 4 ? [0.06, 0.26] : [0, 0];
-  const roofAt = (x, y, z) => { if (!roofA[1]) return 0; const an = y * y / (x * x + y * y + 1e-9), az = Math.abs(z); return -R0 * (roofA[0] + roofA[1] * an) * az * Math.max(0, 1 - az / 0.8); };
+  const roofOff = flatRim ? (o.rimWidth / S / 2) / R0 : 0;   // a flat band keeps its own 4° crown; the roof starts at its edge
+  const roofAt = (x, y, z) => { if (!roofA[1]) return 0; const an = y * y / (x * x + y * y + 1e-9), az = Math.max(0, Math.abs(z) - roofOff); return -R0 * (roofA[0] + roofA[1] * an) * az * Math.max(0, 1 - az / 0.8); };
   const body = new Float64Array(nv), zmm = new Float64Array(nv);
-  for (let i = 0; i < nv; i++) { const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2]; body[i] = bodyAt(x, y, z) + roofAt(x, y, z); zmm[i] = Math.asin(Math.max(-1, Math.min(1, z))) * R0; }
+  // under a flat band the body is made mirror-symmetric across the seam, so the band itself sits level
+  const symZ = flatRim ? (o.rimWidth / S / 2 + (o.shoulder ?? 2.5) / S * 0.6) : 0;
+  for (let i = 0; i < nv; i++) { const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2]; zmm[i] = Math.asin(Math.max(-1, Math.min(1, z))) * R0;
+    let b = bodyAt(x, y, z);
+    if (symZ) { const w = 1 - sstep((Math.abs(zmm[i]) - symZ * 0.5) / (symZ * 0.8)); if (w > 0) b = b * (1 - 0.5 * w) + bodyAt(x, y, -z) * 0.5 * w; }
+    body[i] = b + roofAt(x, y, z); }
 
   // ---- maze ----
   onProgress('Growing the maze', 0.15); await chk();
   const NF = Math.max(4, Math.round(1.1071 * R0 / o.spacing));
   const jit = o.style === 'organic' ? 0.30 * o.spacing / R0 : 0;
   const geo = geodesic(NF, rnd, jit);
-  const ringZ = (o.rim ? rimHalf : 0) + 0.45 + PR;          // ring corridor centre: thin ~0.45 mm wall to the rim
+  const ringZ = (o.rim ? rimEdge : 0) + 0.45 + PR;          // ring corridor centre: thin ~0.45 mm wall to the rim
   const CLR = ringZ + 0.65 * o.spacing;                      // lattice cleared inside this
   const C = geo.P.slice(), ok = C.map(c => Math.abs(Math.asin(c[2]) * R0) > CLR), top = C.map(c => c[2] > 0);
   const nLat = C.length, ringIdx = { true: [], false: [] };
@@ -217,7 +254,7 @@ async function generate(opts, onProgress = () => {}) {
   const ring = half => ringIdx[half];
   const azOf = c => Math.atan2(c[1], c[0]);
   const rt = ring(true), rb = ring(false);
-  const footAt = (az, sgn, extra) => { const zz = Math.sin((sgn * (rimHalf + 0.15 + extra)) / R0), r = Math.sqrt(1 - zz * zz); return [r * Math.cos(az), r * Math.sin(az), zz]; };
+  const footAt = (az, sgn, extra) => { const zz = Math.sin((sgn * (rimEdge + 0.15 + extra)) / R0), r = Math.sqrt(1 - zz * zz); return [r * Math.cos(az), r * Math.sin(az), zz]; };
   let edges = [], stubs = [], marks = {}, solSeqs = [];
   const pickFar = (list, d) => list.filter(c => d.has(c)).reduce((b, c) => (d.get(c) > d.get(b) ? c : b), list.find(c => d.has(c)));
   if (o.route === 'tunnel') {
@@ -227,7 +264,7 @@ async function generate(opts, onProgress = () => {}) {
     const B = dfs(tunB); const dB = treeDist(B.edges, tunB); const exit = pickFar(rb, dB);
     edges = T.edges.concat(B.edges);
     const azm = Math.atan2(Math.sin(azOf(C[tunT])) + Math.sin(azOf(C[tunB])), Math.cos(azOf(C[tunT])) + Math.cos(azOf(C[tunB])));
-    const reach = o.rim ? PR : -rimHalf - 0.15;   // no rim: the two stubs meet across the equator strip
+    const reach = o.rim ? PR : -rimEdge - 0.15;   // no rim: the two stubs meet across the equator strip
     stubs.push([tunT, footAt(azm, 1, reach), 1], [tunB, footAt(azm, -1, reach), 1]);
     stubs.push([entry, footAt(azOf(C[entry]), 1, PR * 1.35), 1.35], [exit, footAt(azOf(C[exit]), -1, PR * 1.35), 1.35]);
     marks = { entry: C[entry], exit: C[exit], tunnel: footAt(azm, 1, 0), steps: dT.get(tunT) + dB.get(exit) };
@@ -305,7 +342,7 @@ async function generate(opts, onProgress = () => {}) {
       for (const p of L) { const dx = pts[p * 3] - x, dy = pts[p * 3 + 1] - y, dz = pts[p * 3 + 2] - z; const d = Math.sqrt(dx * dx + dy * dy + dz * dz) * R0 / (PR * wids[p]); if (d < best) best = d; }
     }
     const g = -CD * 0.5 * (1 + Math.cos(Math.PI * Math.min(best, 1)));
-    const gk = o.rim ? sstep((Math.abs(zmm[i]) - rimHalf) / 0.35) : 1;
+    const gk = o.rim ? sstep((Math.abs(zmm[i]) - rimEdge) / 0.35) : 1;
     groove[i] = g * gk;
   }
   if (natural) {                    // natural walnut folds instead of the maze
@@ -338,8 +375,8 @@ async function generate(opts, onProgress = () => {}) {
     const sorted = Float64Array.from(rel).sort(), q = t => sorted[Math.floor(t * (nv - 1))], med = q(0.5), span = q(0.995) - q(0.005) || 1;
     for (let i = 0; i < nv; i++) {
       let r = (rel[i] - med) / span; const ua = Math.abs(zmm[i]);
-      const em = o.rim ? sstep((ua - (rimHalf + 0.05)) / 0.30) : 1;          // nothing on the rim
-      if (o.rim && r > 0) { const pk = Math.min(1, Math.max(0, (ua - rimHalf) / 2)); r *= 0.45 + 0.55 * pk * pk * (3 - 2 * pk); }
+      const em = o.rim ? sstep((ua - (rimEdge + 0.05)) / (flatRim ? Math.max(0.3, rimHalf - rimEdge) : 0.30)) : 1;          // nothing on the rim
+      if (o.rim && r > 0) { const pk = Math.min(1, Math.max(0, (ua - rimEdge) / 2)); r *= 0.45 + 0.55 * pk * pk * (3 - 2 * pk); }
       // deeper toward the base (底), calmer toward the tip (尖)
       const hh = W[i * 3] * AX[0] + W[i * 3 + 1] * AX[1] + W[i * 3 + 2] * AX[2];
       const zone = (1 + 0.28 * Math.max(0, -hh)) * (1 - 0.4 * sstep((hh - 0.72) / 0.22));
@@ -411,6 +448,12 @@ async function generate(opts, onProgress = () => {}) {
       for (let t = 0; t < 30; t++) { const T = new Float32Array(nf * NP); for (let f = 0; f < nf; f++) { const p0 = Fa.ptr[f], p1 = Fa.ptr[f + 1], n = p1 - p0; for (let k = 0; k < NP; k++) { let s = 0; for (let q = p0; q < p1; q++) s += Sc[Fa.ind[q] * NP + k]; T[f * NP + k] = 0.5 * Sc[f * NP + k] + 0.5 * s / n; } } Sc = T; }
       for (let f = 0; f < nf; f++) { let b = 0; for (let k = 1; k < NP; k++) if (Sc[f * NP + k] > Sc[f * NP + b]) b = k; lab[f] = b; }
       for (let t = 0; t < 3; t++) { const L2 = new Uint8Array(nf); for (let f = 0; f < nf; f++) { const cnt = new Uint8Array(NP); cnt[lab[f]] += 2; for (let q = Fa.ptr[f]; q < Fa.ptr[f + 1]; q++) cnt[lab[Fa.ind[q]]]++; let b = lab[f]; for (let k = 0; k < NP; k++) if (cnt[k] > cnt[b]) b = k; L2[f] = b; } lab = L2; }
+      if (flatRim && NP === 4) {      // the flat band: the side pieces take it near their ears, the halves elsewhere (never the crest by chance)
+        const bz = o.rimWidth / S / 2 + Math.max(0.35, (o.bead ?? 0.15) * 10 / 3 / S) / 2 + 0.2;
+        for (let f = 0; f < nf; f++) { const zf = (zmm[F[f * 3]] + zmm[F[f * 3 + 1]] + zmm[F[f * 3 + 2]]) / 3; if (Math.abs(zf) > bz) continue;
+          const cx = fc[f * 3], cy = fc[f * 3 + 1], ca = Math.abs(cx) / (Math.hypot(cx, cy) || 1);
+          lab[f] = ca > 0.55 ? (cx > 0 ? 2 : 3) : (zf >= 0 ? 0 : 1); }
+      }
       if (it >= 5) frozen = lab.slice();
       onProgress('Planning the mold pieces', 0.45 + 0.05 * it / 6); await chk();
     } else lab = frozen.slice();
@@ -434,10 +477,22 @@ async function generate(opts, onProgress = () => {}) {
     if (!nbad) break;
     let bv = new Float64Array(nv); for (let f = 0; f < nf; f++) if (bad[f]) { bv[F[f * 3]] = 1; bv[F[f * 3 + 1]] = 1; bv[F[f * 3 + 2]] = 1; }
     bv = vsmooth(bv, 5); let mx = 0; for (let i = 0; i < nv; i++) mx = Math.max(mx, bv[i]);
-    for (let i = 0; i < nv; i++) scale[i] *= 1 - (it > 60 ? 0.4 : 0.25) * Math.min(1, bv[i] / mx * 4);
+    for (let i = 0; i < nv; i++) scale[i] *= 1 - (it > 120 ? 1 : it > 60 ? 0.4 : 0.25) * Math.min(1, bv[i] / mx * 4);
     const sm = vsmooth(scale, 3); for (let i = 0; i < nv; i++) scale[i] = Math.min(scale[i], sm[i]);
     if (it % 3 === 0) { onProgress(`Making it mold-safe (${nbad} faces left)`, 0.5 + 0.45 * Math.min(1, it / 40)); await chk(); }
   }
+  // last resort for a few stubborn faces: flatten the relief smoothly over a wider patch around them
+  for (let tries = 0; nbad > 0 && !o.fast && tries < 10; tries++) {
+    build(); const bad = []; for (let f = 0; f < nf; f++) if (pd(f, lab[f]) < sinD) bad.push(f);
+    if (!bad.length) { const occ = await occluded(); blocked = occ.length / 2; for (const f of occ) bad.push(f); }
+    nbad = bad.length; if (!nbad) break;
+    let bv = new Float64Array(nv); for (const f of bad) for (let q = 0; q < 3; q++) bv[F[f * 3 + q]] = 1;
+    bv = vsmooth(bv, 6 + 4 * tries); let mx = 0; for (let i = 0; i < nv; i++) mx = Math.max(mx, bv[i]);
+    for (let i = 0; i < nv; i++) { const w = Math.min(1, bv[i] / mx * 20); scale[i] *= 1 - w * w * (3 - 2 * w); }
+    { const sm = vsmooth(scale, 2); for (let i = 0; i < nv; i++) scale[i] = Math.min(scale[i], sm[i]); }
+    await chk();
+  }
+  if (!o.fast) { build(); minDraft = 1; let nb = 0; const sin0 = Math.sin(o.draft * Math.PI / 180); for (let f = 0; f < nf; f++) { const d = pd(f, lab[f]); if (d < minDraft) minDraft = d; if (d < sin0) nb++; } nbad = nb; }  // the spec itself; the loop aims a little above it
   build();
   // final scale to the target size (widest extent)
   let mn = [1e9, 1e9, 1e9], mxx = [-1e9, -1e9, -1e9]; for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], Vp[i * 3 + k]); mxx[k] = Math.max(mxx[k], Vp[i * 3 + k]); }
@@ -456,7 +511,7 @@ async function generate(opts, onProgress = () => {}) {
   // design file for the production script
   const grid = []; for (let la = -90; la <= 90; la += 2) for (let lo = -180; lo < 180; lo += 2) { const a = la * Math.PI / 180, b = lo * Math.PI / 180; grid.push(+bodyAt(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)).toFixed(4)); }
   const design = { format: 'walnut-maze-design', version: 1, params: o, R0, target, groove: { CD, PR, points: Array.from(pts, v => +v.toFixed(6)), widths: wids.map(w => +w.toFixed(3)) },
-    rim: { half: rimHalf, height: rimH, crease }, roof: roofA, body: { lat0: -90, lon0: -180, step: 2, nlat: 91, nlon: 180, r: grid }, pulls: PULL, marks };
+    rim: { half: rimHalf, height: rimH, crease, style: flatRim ? 'flat' : 'round', flatHalf: flatRim ? o.rimWidth / S / 2 : null, bead: flatRim ? o.bead / S : null, shoulder: flatRim ? o.shoulder / S : null }, roof: roofA, body: { lat0: -90, lon0: -180, step: 2, nlat: 91, nlon: 180, r: grid }, pulls: PULL, marks };
   let hd = null;
   if (wantHd) { const base = new Float32Array(nv * 3), grv = new Float32Array(nv * 3);
     for (let i = 0; i < nv; i++) { const rb = (body[i] + band[i]) * ks, rg = scale[i] * grooveS[i] * ks;
