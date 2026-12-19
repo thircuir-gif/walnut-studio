@@ -243,7 +243,7 @@ async function build(params, onProgress = () => {}, signal) {
     files.push([name + '_parting_lines.obj', enc('# Parting lines between mold pieces, same coordinates as the master\n' + V.join('') + L.join(''))]); }
   files.push([name + '_design.json', enc(JSON.stringify(r.design))]);
   const secs = Math.round((Date.now() - t0) / 1000);
-  return { name, files, stats, spare: sp, spWarn, natch, NP, names, labels: LABELS[NP], cols: COLS, coarse: { P: Vc, F: Fc, lab: labC, solMask: r.solMask, solution: r.solution.map(a => { const b = new Float32Array(a); for (let i = 0; i < b.length; i += 3) for (let k = 0; k < 3; k++) b[i + k] -= off[k]; return b; }) },
+  return { name, files, stats, spare: sp, spWarn, natch, NP, names, labels: LABELS[NP], cols: COLS, coarse: { P: Vc, F: Fc, lab: labC, solMask: r.solMask, chips: r.chips, solution: r.solution.map(a => { const b = new Float32Array(a); for (let i = 0; i < b.length; i += 3) for (let k = 0; k < 3; k++) b[i + k] -= off[k]; return b; }) },
     design: r.design, marks: r.stats.marks, secs, isl };
 }
 

@@ -77,7 +77,7 @@ button,select,input{font:inherit;color:inherit}
  </div>
   <div class="hud">
     <div class="stats" id="stats"></div>
-    <div class="seg" role="group" aria-label="View"><button id="vPorc" aria-pressed="true">Porcelain</button><button id="vSol" aria-pressed="false">Solution</button><button id="vParts" aria-pressed="false">Mold pieces</button></div>
+    <div class="seg" role="group" aria-label="View"><button id="vPorc" aria-pressed="true">Porcelain</button><button id="vSol" aria-pressed="false">Solution</button><button id="vParts" aria-pressed="false">Mold pieces</button><button id="vPaint" aria-pressed="false" hidden>Painted</button></div>
   </div>
 </section>
 <style>
@@ -215,6 +215,11 @@ code{font-size:12px}
     <div class="row"><label for="wobble">Hand-drawn waver</label><output id="o_wobble"></output><input type="range" id="wobble" min="0" max="0.45" step="0.01" value="0.15"></div>
     <div class="row"><label for="startSize">Start disc, fired</label><output id="o_startSize"></output><input type="range" id="startSize" min="2" max="8" step="0.5" value="4"></div>
     <div class="row"><label for="endSize" id="endSizeL">End disc, fired</label><output id="o_endSize"></output><input type="range" id="endSize" min="2" max="8" step="0.5" value="4"></div>
+    <div id="oracleBox" hidden>
+    <label>Oracle<select id="oracleLayout"><option value="fuxi">先天八卦 Fu Xi: choose your road to one of eight</option><option value="kingwen">后天八卦 King Wen: one road through the year</option><option value="wuxing">五行 Five elements: earth at the centre</option><option value="jiuqu">九曲 Nine stars: one road, nine stations</option></select></label>
+    <label>Links<select id="oracleLinks"><option value="none">None: every road ends at its disc</option><option value="circle">Circle: neighbouring endings joined</option><option value="hub">Centre: endings joined to a centre disc</option><option value="both">Circle and centre</option></select></label>
+    <div class="row"><label for="roadStops">Discs per road</label><output id="o_roadStops"></output><input type="range" id="roadStops" min="0" max="3" step="1" value="0"></div>
+    </div>
     <div class="row" id="stopsRow"><label for="stops">Stops on the route</label><output id="o_stops"></output><input type="range" id="stops" min="0" max="12" step="1" value="0"></div>
     <div class="row"><label for="stopSize">Stop disc, fired</label><output id="o_stopSize"></output><input type="range" id="stopSize" min="2" max="8" step="0.5" value="3"></div>
   </fieldset>

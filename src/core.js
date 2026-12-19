@@ -33,7 +33,7 @@ const DEFAULTS = {
   route: 'tunnel',                                 // 'tunnel' | 'two'
   parts: 6, draft: 3.0, res: 110,
   shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
-  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false, startSize: 4, endSize: 4, stops: 0, stopSize: 3,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
+  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false, startSize: 4, endSize: 4, stops: 0, stopSize: 3, oracleLayout: 'fuxi', roadStops: 0, oracleLinks: 'none',          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
 };
 // lunar height map (8-bit equirectangular, centred on 180° longitude), set once by the page
 // Solar system bodies. pole: which axis is north ('y' = the walnut's tip axis; 'z' = the seam is the equator,
@@ -230,6 +230,92 @@ function plutoAt(lat, lon, noise, o) {
   return h;
 }
 
+// paint colours: the five-element palette (wood green, fire red, earth yellow, metal white, water black)
+const PAINT = { wood: '#3d7a66', fire: '#b8352c', earth: '#c99a2e', metal: '#ece7db', water: '#232326', plain: '#f6f3ec', free: '#c9c2b5', rahu: '#4b4a72', ketu: '#7a5a3c' };
+const TRI = { qian: ['乾', 'metal'], dui: ['兑', 'metal'], li: ['离', 'fire'], zhen: ['震', 'wood'], xun: ['巽', 'wood'], kan: ['坎', 'water'], gen: ['艮', 'earth'], kun: ['坤', 'earth'] };
+
+function placeOracle({ o, C, ok, top, nLat, S, rS, rE, discs }) {
+      // 太极 → 两仪 → 四象 → 八卦: start near the top pole, yin and yang on the top half, the four images and the
+      // eight trigrams on the bottom half, the trigrams in the Fu Xi circle (乾 opposite 坤, 离 opposite 坎)
+      const th0 = -Math.PI / 2, rP = (o.stopSize ?? 3) / S / 2, used = new Set();
+      const near = (az, z, half) => { const t = [Math.sqrt(1 - z * z) * Math.cos(az), Math.sqrt(1 - z * z) * Math.sin(az), z]; let b = -1, bd = -2;
+        for (let i = 0; i < nLat; i++) if (ok[i] && top[i] === half && !used.has(i)) { const d = C[i][0] * t[0] + C[i][1] * t[1] + C[i][2] * t[2]; if (d > bd) { bd = d; b = i; } }
+        used.add(b); return b; };
+      const deg = a => th0 + a * Math.PI / 180;
+      const lay = o.oracleLayout === 'kingwen' ? 'kingwen' : o.oracleLayout === 'wuxing' ? 'wuxing' : 'fuxi';
+      discs.push({ node: near(deg(160), 0.86, true), r: rS, kind: 'start', name: '太极', key: 'taiji', paint: 'plain' });
+      if (lay === 'wuxing') {
+        // 河图: earth in the centre at the bottom pole, wood east, fire south, metal west, water north
+        discs.push({ node: near(deg(0), -0.97, false), r: rP, kind: 'stop', name: '土', key: 'tu', paint: 'earth' });
+        for (const [a, nm, k, c] of [[90, '木', 'mu', 'wood'], [0, '火', 'huo', 'fire'], [270, '金', 'jin', 'metal'], [180, '水', 'shui', 'water']]) discs.push({ node: near(deg(a), -0.55, false), r: rE, kind: 'end', name: nm, key: k, paint: c });
+      } else {
+        // Fu Xi (先天) or King Wen (后天) order around the bottom; the stops sit between the trigrams they lead to
+        const ang = lay === 'fuxi' ? { qian: 0, dui: 45, li: 90, zhen: 135, kun: 180, gen: 225, kan: 270, xun: 315 } : { li: 0, xun: 45, zhen: 90, gen: 135, kan: 180, qian: 225, dui: 270, kun: 315 };
+        const mid = (a, b) => { const x = Math.cos(a * Math.PI / 180) + Math.cos(b * Math.PI / 180), y = Math.sin(a * Math.PI / 180) + Math.sin(b * Math.PI / 180); return Math.hypot(x, y) < 1e-6 ? a + 90 : Math.atan2(y, x) * 180 / Math.PI; };
+        const IM = [['taiyang', '太阳', 'fire', 'qian', 'dui'], ['shaoyin', '少阴', 'metal', 'li', 'zhen'], ['shaoyang', '少阳', 'wood', 'xun', 'kan'], ['taiyin', '太阴', 'water', 'gen', 'kun']];
+        const imA = IM.map(q => mid(ang[q[3]], ang[q[4]]));
+        // 后天 (King Wen) is one road through the year in the order of the Shuo Gua: 帝出乎震 … 成言乎艮; no yin-yang or image stops
+        if (lay === 'fuxi') { discs.push({ node: near(deg(mid(imA[0], imA[1])), 0.42, true), r: rP, kind: 'stop', name: '阳', key: 'yang', paint: 'metal' }, { node: near(deg(mid(imA[2], imA[3])), 0.42, true), r: rP, kind: 'stop', name: '阴', key: 'yin', paint: 'water' });
+          IM.forEach((q, i) => discs.push({ node: near(deg(imA[i]), -0.4, false), r: rP, kind: 'stop', name: q[1], key: q[0], paint: q[2] })); }
+        for (const k of ['qian', 'dui', 'li', 'zhen', 'xun', 'kan', 'gen', 'kun']) discs.push({ node: near(deg(ang[k]), -0.8, false), r: rE, kind: 'end', name: TRI[k][0], key: k, paint: TRI[k][1], ang: ang[k] });
+        if (o.oracleLinks === 'hub' || o.oracleLinks === 'both') discs.push({ node: near(deg(0), -0.99, false), r: rP, kind: 'stop', name: '中', key: 'zhong', paint: 'earth' });
+      }
+    }
+function oracleTree({ o, discs, C, nbr, rnd, rt, rb, azOf, footAt, PR, rimEdge, edges, stubs }) {
+  let solSeqs = [], marks = {}, oracleFailed = false, oracleLegs = 0, linksMade = 0, linksAsked = 0;
+    const D = Object.fromEntries(discs.map(d => [d.key, d.node])), discSet = new Set(discs.map(d => d.node));
+    const azT = th => rt.reduce((b, c) => (Math.cos(azOf(C[c]) - th) > Math.cos(azOf(C[b]) - th) ? c : b), rt[0]);
+    const azB = th => rb.reduce((b, c) => (Math.cos(azOf(C[c]) - th) > Math.cos(azOf(C[b]) - th) ? c : b), rb[0]);
+    const wx = 'tu' in D, kw = !wx && !('yang' in D), one = wx || kw;
+    const thY = wx ? -Math.PI / 2 + Math.PI / 4 : kw ? Math.atan2(C[D.zhen][1], C[D.zhen][0]) : Math.atan2(C[D.yang][1], C[D.yang][0]), thN = one ? thY + Math.PI : Math.atan2(C[D.yin][1], C[D.yin][0]);
+    const TY = azT(thY), TN = azT(thN), BY = azB(thY), BN = azB(thN);
+    const YEAR = ['zhen', 'xun', 'li', 'kun', 'dui', 'qian', 'kan', 'gen'];
+    const legsDef = wx ? [['taiji', TY], [BY, 'tu'], ['tu', 'mu'], ['tu', 'huo'], ['tu', 'jin'], ['tu', 'shui']]
+      : kw ? [['taiji', TY], [BY, 'zhen'], ...YEAR.slice(1).map((k, i) => [YEAR[i], k])]
+      : [['taiji', 'yang'], ['taiji', 'yin'], ['yang', TY], ['yin', TN], [BY, 'taiyang'], [BY, 'shaoyin'], [BN, 'shaoyang'], [BN, 'taiyin'],
+      ['taiyang', 'qian'], ['taiyang', 'dui'], ['shaoyin', 'li'], ['shaoyin', 'zhen'], ['shaoyang', 'xun'], ['shaoyang', 'kan'], ['taiyin', 'gen'], ['taiyin', 'kun']];
+    const nTree = legsDef.length;
+    // links between endings: the circle joins neighbours (the 先天 or 后天 ring, or the 五行 生 cycle), the hub joins each trigram to the centre
+    const ends = discs.filter(d => d.kind === 'end'); if (!wx) ends.sort((a, b) => a.ang - b.ang);
+    if (kw && (o.oracleLinks === 'circle' || o.oracleLinks === 'both')) legsDef.push(['gen', 'zhen', true]);   // the year closes: 艮 back to 震
+    const L0 = o.oracleLinks || 'none';
+    if (!wx && (L0 === 'hub' || L0 === 'both') && D.zhong != null) for (const d of ends) legsDef.push([d.key, 'zhong', true]);
+    if (!kw && (L0 === 'circle' || L0 === 'both')) { const ring = wx ? ['mu', 'huo', 'jin', 'shui'].map(k => discs.find(d => d.key === k)) : ends; ring.forEach((d, i) => legsDef.push([d.key, ring[(i + 1) % ring.length].key, true])); }
+    const nd = k => typeof k === 'number' ? k : D[k];
+    let legs = null;
+    for (let attempt = 0; attempt < 24 && !legs; attempt++) {
+      const wt = new Map(), w = (a, b) => { const k = a < b ? a * 65536 + b : b * 65536 + a; if (!wt.has(k)) wt.set(k, 1 + 5 * rnd() ** 2); return wt.get(k); };
+      const busy = new Set(one ? [TY, BY] : [TY, TN, BY, BN]), out = [];
+      for (const [ka, kb, optional] of legsDef) {
+        const a = nd(ka), b = nd(kb), dist = new Map([[a, 0]]), prev = new Map(), done = new Set(); let found = false;
+        const pq = [[0, a]];
+        while (pq.length) { let bi = 0; for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[bi][0]) bi = i; const [du, u] = pq.splice(bi, 1)[0];
+          if (done.has(u)) continue; done.add(u); if (u === b) { found = true; break; }
+          for (const v of nbr[u]) { if (v !== b && (busy.has(v) || discSet.has(v))) continue; const dv = du + w(u, v); if (dv < (dist.get(v) ?? 1e9)) { dist.set(v, dv); prev.set(v, u); pq.push([dv, v]); } } }
+        if (!found) { if (optional) { out.push(null); continue; } break; }
+        const path = [b]; while (path[path.length - 1] !== a) path.push(prev.get(path[path.length - 1])); path.reverse();
+        for (const v of path) if (!discSet.has(v)) busy.add(v);
+        out.push(path);
+      }
+      if (out.length === legsDef.length) legs = out;
+    }
+    if (legs) {
+      const links = legs.slice(nTree).filter(Boolean); linksMade = links.length; linksAsked = legsDef.length - nTree; legs = legs.slice(0, nTree);
+      const inTree = new Set(); for (const L of [...legs, ...links]) for (let i = 0; i < L.length; i++) { inTree.add(L[i]); if (i) edges.push([L[i - 1], L[i]]); }
+      // the rest of the maze grows as dead ends off the roads, never off a disc
+      const roots = [...inTree].filter(v => !discSet.has(v)); for (let i = roots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [roots[i], roots[j]] = [roots[j], roots[i]]; }
+      for (const r0 of roots) { const stack = [r0]; while (stack.length) { const u = stack[stack.length - 1]; const nx = nbr[u].filter(v => !inTree.has(v) && !discSet.has(v)); if (!nx.length) { stack.pop(); continue; } const v = nx[Math.floor(rnd() * nx.length)]; inTree.add(v); edges.push([u, v]); stack.push(v); } }
+      const reach = o.rim ? PR : -rimEdge - 0.15;
+      stubs.push([TY, footAt(azOf(C[TY]), 1, reach), 1], [BY, footAt(azOf(C[TY]), -1, reach), 1], [TN, footAt(azOf(C[TN]), 1, reach), 1], [BN, footAt(azOf(C[TN]), -1, reach), 1]);
+      const L = legs;
+      if (one) { stubs.splice(2, 2); solSeqs = [[...L[0], footAt(azOf(C[TY]), 1, reach), 'under', footAt(azOf(C[TY]), -1, reach), BY], ...L.slice(1), ...links]; }
+      else solSeqs = [L[0], L[1], [...L[2], footAt(azOf(C[TY]), 1, reach), 'under', footAt(azOf(C[TY]), -1, reach), BY], [...L[3], footAt(azOf(C[TN]), 1, reach), 'under', footAt(azOf(C[TN]), -1, reach), BN], ...L.slice(4), ...links];
+      oracleLegs = solSeqs.length - links.length;
+      marks = { oracle: [], tunnels: one ? [footAt(azOf(C[TY]), 1, 0)] : [footAt(azOf(C[TY]), 1, 0), footAt(azOf(C[TN]), 1, 0)], steps: L.reduce((t, q) => t + q.length - 1, 0), layout: wx ? 'wuxing' : kw ? 'kingwen' : 'fuxi' };
+    } else { o.route = 'tunnel'; discs.splice(1, discs.length - 2); oracleFailed = true; }
+    return { solSeqs, marks, oracleFailed, oracleLegs, linksMade, linksAsked };
+}
+
 async function generate(opts, onProgress = () => {}) {
   const o = { ...DEFAULTS, ...opts }; const signal = o.signal; delete o.signal; const BMAP = o.bodyMap || null; delete o.bodyMap; delete o.moonMap; const wantHd = !!o.hd; delete o.hd;
   const chk = async () => { await tick(); if (signal && signal.cancelled) throw new Error('cancelled'); };
@@ -288,6 +374,8 @@ async function generate(opts, onProgress = () => {}) {
     body[i] = b + roofAt(x, y, z); }
 
   // ---- maze ----
+  let jiuqu = false;
+  if (o.route === 'oracle' && o.oracleLayout === 'jiuqu') { o.route = 'tunnel'; o.stops = 9; jiuqu = true; }
   onProgress('Growing the maze', 0.15); await chk();
   const NF = Math.max(4, Math.round(1.1071 * R0 / o.spacing));
   const jit = o.style === 'organic' ? 0.30 * o.spacing / R0 : 0;
@@ -307,19 +395,7 @@ async function generate(opts, onProgress = () => {}) {
     const pick = (L, far) => { if (far == null) return L[Math.floor(rnd() * L.length)];
       const sc = L.map(i => [C[i][0] * C[far][0] + C[i][1] * C[far][1] + C[i][2] * C[far][2], i]).sort((a, b) => a[0] - b[0]); return sc[Math.floor(rnd() * Math.max(1, sc.length / 6))][1]; };
     const rS = (o.startSize ?? 4) / S / 2, rE = (o.endSize ?? 4) / S / 2;
-    if (o.route === 'oracle') {
-      // 太极 → 两仪 → 四象 → 八卦: start near the top pole, yin and yang on the top half, the four images and the
-      // eight trigrams on the bottom half, the trigrams in the Fu Xi circle (乾 opposite 坤, 离 opposite 坎)
-      const th0 = -Math.PI / 2, rP = (o.stopSize ?? 3) / S / 2, used = new Set();
-      const near = (az, z, half) => { const t = [Math.sqrt(1 - z * z) * Math.cos(az), Math.sqrt(1 - z * z) * Math.sin(az), z]; let b = -1, bd = -2;
-        for (let i = 0; i < nLat; i++) if (ok[i] && top[i] === half && !used.has(i)) { const d = C[i][0] * t[0] + C[i][1] * t[1] + C[i][2] * t[2]; if (d > bd) { bd = d; b = i; } }
-        used.add(b); return b; };
-      const deg = a => th0 + a * Math.PI / 180;
-      discs.push({ node: near(deg(160), 0.86, true), r: rS, kind: 'start', name: '太极', key: 'taiji' });
-      discs.push({ node: near(deg(67.5), 0.42, true), r: rP, kind: 'stop', name: '阳', key: 'yang' }, { node: near(deg(247.5), 0.42, true), r: rP, kind: 'stop', name: '阴', key: 'yin' });
-      for (const [a, nm, k] of [[22.5, '太阳', 'taiyang'], [112.5, '少阴', 'shaoyin'], [292.5, '少阳', 'shaoyang'], [202.5, '太阴', 'taiyin']]) discs.push({ node: near(deg(a), -0.4, false), r: rP, kind: 'stop', name: nm, key: k });
-      for (const [a, nm, k] of [[0, '乾', 'qian'], [45, '兑', 'dui'], [90, '离', 'li'], [135, '震', 'zhen'], [315, '巽', 'xun'], [270, '坎', 'kan'], [225, '艮', 'gen'], [180, '坤', 'kun']]) discs.push({ node: near(deg(a), -0.8, false), r: rE, kind: 'end', name: nm, key: k });
-    }
+    if (o.route === 'oracle') placeOracle({ o, C, ok, top, nLat, S, rS, rE, discs });
     else if (o.route === 'tunnel') { discs.push({ node: pick(hi(true)), r: rS, kind: 'start' }, { node: pick(hi(false)), r: rE, kind: 'end' }); }
     else for (const half of [true, false]) { const a = pick(hi(half)); discs.push({ node: a, r: rS, kind: 'start' }, { node: pick(hi(half).filter(i => i !== a), a), r: rE, kind: 'end' }); }
     for (const d of discs) for (let i = 0; i < nLat; i++) if (i !== d.node && Math.hypot(C[i][0] - C[d.node][0], C[i][1] - C[d.node][1], C[i][2] - C[d.node][2]) * R0 < d.r + 0.55 * o.spacing) ok[i] = false;
@@ -349,46 +425,10 @@ async function generate(opts, onProgress = () => {}) {
   const azOf = c => Math.atan2(c[1], c[0]);
   const rt = ring(true), rb = ring(false);
   const footAt = (az, sgn, extra) => { const zz = Math.sin((sgn * (rimEdge + 0.15 + extra)) / R0), r = Math.sqrt(1 - zz * zz); return [r * Math.cos(az), r * Math.sin(az), zz]; };
-  let edges = [], stubs = [], marks = {}, solSeqs = [], oracleFailed = false;
+  let edges = [], stubs = [], marks = {}, solSeqs = [], oracleFailed = false, oracleLegs = 0, linksMade = 0, linksAsked = 0;
   const pickFar = (list, d) => list.filter(c => d.has(c)).reduce((b, c) => (d.get(c) > d.get(b) ? c : b), list.find(c => d.has(c)));
-  if (o.route === 'oracle' && discs.length === 15) {
-    const D = Object.fromEntries(discs.map(d => [d.key, d.node])), discSet = new Set(discs.map(d => d.node));
-    const azT = th => rt.reduce((b, c) => (Math.cos(azOf(C[c]) - th) > Math.cos(azOf(C[b]) - th) ? c : b), rt[0]);
-    const azB = th => rb.reduce((b, c) => (Math.cos(azOf(C[c]) - th) > Math.cos(azOf(C[b]) - th) ? c : b), rb[0]);
-    const thY = -Math.PI / 2 + 67.5 * Math.PI / 180, thN = thY + Math.PI;
-    const TY = azT(thY), TN = azT(thN), BY = azB(thY), BN = azB(thN);
-    const legsDef = [['taiji', 'yang'], ['taiji', 'yin'], ['yang', TY], ['yin', TN], [BY, 'taiyang'], [BY, 'shaoyin'], [BN, 'shaoyang'], [BN, 'taiyin'],
-      ['taiyang', 'qian'], ['taiyang', 'dui'], ['shaoyin', 'li'], ['shaoyin', 'zhen'], ['shaoyang', 'xun'], ['shaoyang', 'kan'], ['taiyin', 'gen'], ['taiyin', 'kun']];
-    const nd = k => typeof k === 'number' ? k : D[k];
-    let legs = null;
-    for (let attempt = 0; attempt < 24 && !legs; attempt++) {
-      const wt = new Map(), w = (a, b) => { const k = a < b ? a * 65536 + b : b * 65536 + a; if (!wt.has(k)) wt.set(k, 1 + 5 * rnd() ** 2); return wt.get(k); };
-      const busy = new Set([TY, TN, BY, BN]), out = [];
-      for (const [ka, kb] of legsDef) {
-        const a = nd(ka), b = nd(kb), dist = new Map([[a, 0]]), prev = new Map(), done = new Set(); let found = false;
-        const pq = [[0, a]];
-        while (pq.length) { let bi = 0; for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[bi][0]) bi = i; const [du, u] = pq.splice(bi, 1)[0];
-          if (done.has(u)) continue; done.add(u); if (u === b) { found = true; break; }
-          for (const v of nbr[u]) { if (v !== b && (busy.has(v) || discSet.has(v))) continue; const dv = du + w(u, v); if (dv < (dist.get(v) ?? 1e9)) { dist.set(v, dv); prev.set(v, u); pq.push([dv, v]); } } }
-        if (!found) break;
-        const path = [b]; while (path[path.length - 1] !== a) path.push(prev.get(path[path.length - 1])); path.reverse();
-        for (const v of path) if (!discSet.has(v)) busy.add(v);
-        out.push(path);
-      }
-      if (out.length === legsDef.length) legs = out;
-    }
-    if (legs) {
-      const inTree = new Set(); for (const L of legs) for (let i = 0; i < L.length; i++) { inTree.add(L[i]); if (i) edges.push([L[i - 1], L[i]]); }
-      // the rest of the maze grows as dead ends off the roads, never off a disc
-      const roots = [...inTree].filter(v => !discSet.has(v)); for (let i = roots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [roots[i], roots[j]] = [roots[j], roots[i]]; }
-      for (const r0 of roots) { const stack = [r0]; while (stack.length) { const u = stack[stack.length - 1]; const nx = nbr[u].filter(v => !inTree.has(v) && !discSet.has(v)); if (!nx.length) { stack.pop(); continue; } const v = nx[Math.floor(rnd() * nx.length)]; inTree.add(v); edges.push([u, v]); stack.push(v); } }
-      const reach = o.rim ? PR : -rimEdge - 0.15;
-      stubs.push([TY, footAt(azOf(C[TY]), 1, reach), 1], [BY, footAt(azOf(C[TY]), -1, reach), 1], [TN, footAt(azOf(C[TN]), 1, reach), 1], [BN, footAt(azOf(C[TN]), -1, reach), 1]);
-      const L = legs;
-      solSeqs = [L[0], L[1], [...L[2], footAt(azOf(C[TY]), 1, reach), 'under', footAt(azOf(C[TY]), -1, reach), BY], [...L[3], footAt(azOf(C[TN]), 1, reach), 'under', footAt(azOf(C[TN]), -1, reach), BN], ...L.slice(4)];
-      marks = { oracle: discs.map(d => ({ name: d.name, key: d.key, kind: d.kind, dir: C[d.node] })), tunnels: [footAt(azOf(C[TY]), 1, 0), footAt(azOf(C[TN]), 1, 0)], steps: L.reduce((t, q) => t + q.length - 1, 0) };
-    } else { o.route = 'tunnel'; discs.splice(1, 13); oracleFailed = true; }
-  }
+  if (o.route === 'oracle' && discs.length >= 6) { const R = oracleTree({ o, discs, C, nbr, rnd, rt, rb, azOf, footAt, PR, rimEdge, edges, stubs });
+    solSeqs = R.solSeqs; marks = R.marks; oracleFailed = R.oracleFailed; oracleLegs = R.oracleLegs; linksMade = R.linksMade; linksAsked = R.linksAsked; }
   if (o.route === 'oracle') {}
   else if (o.route === 'tunnel') {
     const entry = discs.length ? discs[0].node : rt[Math.floor(rnd() * rt.length)]; const T = dfs(entry); const dT = treeDist(T.edges, entry);
@@ -413,8 +453,8 @@ async function generate(opts, onProgress = () => {}) {
     }
   }
   // stops: extra discs on the solution path, at even steps between start and end, for telling a story along the way
-  const nStops = Math.max(0, Math.min(12, Math.round(o.stops || 0)));
-  if (nStops && discs.length && o.route !== 'oracle') {
+  const nStops = o.route === 'oracle' ? Math.max(0, Math.min(3, Math.round(o.roadStops || 0))) : Math.max(0, Math.min(12, Math.round(o.stops || 0)));
+  if (nStops && discs.length) {
     const rStop = (o.stopSize ?? 3) / S / 2, latMin = ringZ + 2 * PR + 0.45;
     const route = []; solSeqs.forEach((q, k) => q.forEach(v => { if (typeof v === 'number' && v < nLat) route.push([v, k]); }));
     const posOf = new Map(); route.forEach(([v], i) => { if (!posOf.has(v)) posOf.set(v, i); });
@@ -427,16 +467,23 @@ async function generate(opts, onProgress = () => {}) {
       for (const [w, j] of posOf) if (dmm(v, w) < rStop + 0.55 * o.spacing + PR) { if (route[j][1] !== k) return false; let lo = Math.min(i, j), hi = Math.max(i, j); for (let t = lo; t <= hi; t++) if (dmm(v, route[t][0]) >= rStop + 0.55 * o.spacing + PR) return false; }
       return true; };
     const used = [];
-    for (let s2 = 1; s2 <= nStops; s2++) {
-      const target = Math.round(route.length * s2 / (nStops + 1));
-      for (let off = 0; off < route.length / (2 * (nStops + 1)); off++) {
-        const cand = [target + off, target - off].find(i => i > 0 && i < route.length - 1 && !used.includes(i) && fits(i));
-        if (cand != null) { used.push(cand); discs.push({ node: route[cand][0], r: rStop, kind: 'stop', order: s2 }); break; }
+    // a tunnel route spreads its stops over the whole route; an oracle puts the same number on every road
+    const spans = o.route === 'oracle' ? solSeqs.slice(0, oracleLegs).map((q, k) => { const ix = []; route.forEach(([, kk], i) => { if (kk === k) ix.push(i); }); return ix; }).filter(ix => ix.length > 4) : [route.map((_, i) => i)];
+    let order = 0;
+    for (const ix of spans) for (let s2 = 1; s2 <= nStops; s2++) {
+      const target = ix[Math.round((ix.length - 1) * s2 / (nStops + 1))], lo = ix[1], hi = ix[ix.length - 2];
+      for (let off = 0; off < Math.max(2, ix.length / (2 * (nStops + 1))); off++) {
+        const cand = [target + off, target - off].find(i => i >= lo && i <= hi && !used.includes(i) && fits(i));
+        if (cand != null) { used.push(cand); order++; discs.push({ node: route[cand][0], r: rStop, kind: o.route === 'oracle' ? 'way' : 'stop', order }); break; }
       }
     }
+    if (o.route === 'oracle') for (const d of discs) if (d.kind === 'way') { d.name = '·'; d.key = 'way' + d.order; d.paint = 'free'; }
+    if (jiuqu) { const NS = [['日', 'fire'], ['月', 'metal'], ['火', 'fire'], ['水', 'water'], ['木', 'wood'], ['金', 'metal'], ['土', 'earth'], ['罗睺', 'rahu'], ['计都', 'ketu']];
+      discs.filter(d => d.kind === 'stop').sort((a, b) => a.order - b.order).forEach((d, i) => { if (NS[i]) { d.name = NS[i][0]; d.paint = NS[i][1]; d.key = 'star' + i; } });
+      discs[0].name = '阵门'; discs[0].paint = 'plain'; discs[0].key = 'gate'; discs[1].name = '出阵'; discs[1].paint = 'plain'; discs[1].key = 'exit'; }
     // clear the cells under each stop that are not on the route, then reattach whatever that cut off
     const gone = new Set();
-    for (const d of discs) if (d.kind === 'stop') for (const v of treeNodes) if (!posOf.has(v) && v < nLat && dmm(v, d.node) < d.r + 0.55 * o.spacing) gone.add(v);
+    for (const d of discs) if (d.kind === 'stop' || d.kind === 'way') for (const v of treeNodes) if (!posOf.has(v) && v < nLat && dmm(v, d.node) < d.r + 0.55 * o.spacing) gone.add(v);
     if (gone.size) {
       edges = edges.filter(([u, v]) => !gone.has(u) && !gone.has(v));
       const par = new Map(); const fd = x => { while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
@@ -444,7 +491,7 @@ async function generate(opts, onProgress = () => {}) {
       const un = (a, b) => par.set(fd(a), fd(b));
       for (const [u, v] of edges) un(u, v);
       const main = () => new Set(route.map(([v]) => fd(v)));
-      const near = v => discs.some(d => d.kind === 'stop' && dmm(v, d.node) < d.r + 0.55 * o.spacing);
+      const near = v => discs.some(d => (d.kind === 'stop' || d.kind === 'way') && d.order != null && dmm(v, d.node) < d.r + 0.55 * o.spacing);
       let grew = true;
       while (grew) { grew = false; const M = main(); const cand = [];
         for (const v of par.keys()) if (!M.has(fd(v))) for (const w of nbr[v]) if (par.has(w) && M.has(fd(w)) && !near(w)) cand.push([v, w]);
@@ -453,7 +500,9 @@ async function generate(opts, onProgress = () => {}) {
       const M = main(); edges = edges.filter(([u]) => M.has(fd(u)));   // anything still cut off is left plain
     }
   }
-  marks.stops = discs.filter(d => d.kind === 'stop').sort((p, q) => p.order - q.order).map(d => C[d.node]);
+  marks.stops = discs.filter(d => d.kind === 'stop' && d.order != null).sort((p, q) => p.order - q.order).map(d => C[d.node]);
+  // every disc that carries paint: name, colour, where, how big (floor radius in model units)
+  if (marks.oracle || jiuqu) { marks.oracle = discs.map(d => ({ name: d.name, key: d.key, kind: d.kind, paint: d.paint || 'free', color: PAINT[d.paint || 'free'], dir: C[d.node], r: d.r })); if (jiuqu) marks.layout = 'jiuqu'; }
   // ---- corridor centrelines ----
   const Pn = C.slice(), adj = new Map(); const addE = (u, v) => { (adj.get(u) || adj.set(u, []).get(u)).push(v); (adj.get(v) || adj.set(v, []).get(v)).push(u); };
   for (const [u, v] of edges) addE(u, v);
@@ -740,7 +789,7 @@ async function generate(opts, onProgress = () => {}) {
   const solution = solPaths.map(p => { const a = new Float32Array(p.pts.length * 3);
     let r0 = 0; p.pts.forEach((v, i) => { const r = p.under[i] ? r0 : radAt(v); r0 = r; const rr = (r + 0.25) * ks; a[i * 3] = v[0] * rr; a[i * 3 + 1] = v[1] * rr; a[i * 3 + 2] = v[2] * rr; }); return a; });
   let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = Math.abs(grooveS[i]); kept += g * scale[i]; wsum += g; }
-  const stats = { oracle: o.route === 'oracle', oracleFailed, stops: discs.filter(d => d.kind === 'stop').length, stopsAsked: Math.max(0, Math.min(12, Math.round(o.stops || 0))), fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
+  const stats = { oracle: o.route === 'oracle', oracleFailed, links: linksMade, linksAsked, roadStops: discs.filter(d => d.kind === 'way').length, stops: discs.filter(d => d.kind === 'stop').length, stopsAsked: Math.max(0, Math.min(12, Math.round(o.stops || 0))), fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
     print: ext.map(e => e * ks), fired: ext.map(e => e * ks * S), cells: C.length, marks, faces: nf };
   // design file for the production script
   const grid = []; for (let la = -90; la <= 90; la += 2) for (let lo = -180; lo < 180; lo += 2) { const a = la * Math.PI / 180, b = lo * Math.PI / 180; grid.push(+bodyAt(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)).toFixed(4)); }
@@ -751,16 +800,21 @@ async function generate(opts, onProgress = () => {}) {
     for (let i = 0; i < nv; i++) { const rb = (body[i] + band[i]) * ks, rg = scale[i] * grooveS[i] * ks;
       for (let k = 0; k < 3; k++) { base[i * 3 + k] = W[i * 3 + k] * rb; grv[i * 3 + k] = W[i * 3 + k] * rg; } }
     hd = { base, grv, basins: discs.length && !natural && !moonSurf ? discs.map(d => ({ dir: C[d.node], r: (d.r + PR) / R0 })) : [] }; }
+  // paint chips: which disc floor each vertex belongs to (-1 none)
+  let chips = null;
+  if (marks.oracle && !natural && !moonSurf) { chips = new Int16Array(nv).fill(-1);
+    marks.oracle.forEach((d, k) => { const cr = Math.cos(d.r / R0); for (let i = 0; i < nv; i++) if (W[i * 3] * d.dir[0] + W[i * 3 + 1] * d.dir[1] + W[i * 3 + 2] * d.dir[2] >= cr) chips[i] = k; }); }
   if (o.mirror) {               // mirror twin: reflect across the YZ plane; the +X and -X pieces swap
     const flipX = a => { for (let i = 0; i < a.length; i += 3) a[i] = -a[i]; };
-    flipX(pos); solution.forEach(flipX); if (hd) { flipX(hd.base); flipX(hd.grv); }
+    flipX(pos); solution.forEach(flipX); if (hd) { flipX(hd.base); flipX(hd.grv); hd.basins.forEach(b => { b.dir = [-b.dir[0], b.dir[1], b.dir[2]]; }); }
+    if (marks.oracle) marks.oracle.forEach(d => { d.dir = [-d.dir[0], d.dir[1], d.dir[2]]; }); if (marks.tunnels) marks.tunnels = marks.tunnels.map(v => [-v[0], v[1], v[2]]);
     for (let f = 0; f < nf; f++) { const t = F[f * 3 + 1]; F[f * 3 + 1] = F[f * 3 + 2]; F[f * 3 + 2] = t; }
     const [ia, ib] = NP === 6 ? [0, 1] : [2, 3]; for (let f = 0; f < nf; f++) lab[f] = lab[f] === ia ? ib : lab[f] === ib ? ia : lab[f];
-    for (const k in marks) if (Array.isArray(marks[k]) && marks[k].length === 3) marks[k] = [-marks[k][0], marks[k][1], marks[k][2]];
+    for (const k in marks) if (Array.isArray(marks[k]) && marks[k].length === 3 && typeof marks[k][0] === 'number') marks[k] = [-marks[k][0], marks[k][1], marks[k][2]];
     for (const k of ['top', 'bottom']) if (marks[k]) for (const j in marks[k]) if (Array.isArray(marks[k][j]) && marks[k][j].length === 3) marks[k][j] = [-marks[k][j][0], marks[k][j][1], marks[k][j][2]];
   }
   onProgress('Done', 1);
-  return { positions: pos, indices: F, labels: lab, stats, design, pulls: PULL, solMask, solution, hd };
+  return { positions: pos, indices: F, labels: lab, stats, design, pulls: PULL, solMask, solution, hd, chips };
 }
 
 function toSTL(positions, indices) {

@@ -48,7 +48,7 @@ const ZH = {
   '土星 Saturn': '土星', '木星 Jupiter': '木星',
   'Form': '造型', 'New variation': '换一个',
   'Planets': '行星', 'Category': '类别',
-  'Trigram discs, fired': '八卦圆池（烧成后）', '八卦 oracle: one start, eight trigram endings': '八卦卦象：一个起点，八个卦象终点', '八卦 oracle': '八卦卦象',   'Stops on the route': '途中圆池数量', 'Stop disc, fired': '途中圆池（烧成后）', 'stops fit': '个圆池放得下', 'stops on the route': '途中圆池', 'none': '无',
+  'Trigram discs, fired': '八卦圆池（烧成后）', 'Oracle': '卦象', 'Links': '连线', 'Discs per road': '每条路上的圆池', 'Painted': '彩绘', 'links': '条连线', 'discs on the roads': '路上的圆池', 'discs to paint': '个待绘圆池', 'did not fit, plain route': '放不下，改为普通路线', '先天八卦 Fu Xi: choose your road to one of eight': '先天八卦：选择你的路，到达八卦之一', '后天八卦 King Wen: one road through the year': '后天八卦：一条贯穿一年的路', '五行 Five elements: earth at the centre': '五行：土居中央', '九曲 Nine stars: one road, nine stations': '九曲：一条路，九个驿站', 'None: every road ends at its disc': '无：每条路止于自己的圆池', 'Circle: neighbouring endings joined': '环：相邻终点相连', 'Centre: endings joined to a centre disc': '中：终点连到中央圆池', 'Circle and centre': '环与中',  '八卦 oracle: one start, eight trigram endings': '八卦卦象：一个起点，八个卦象终点', '八卦 oracle': '八卦卦象',   'Stops on the route': '途中圆池数量', 'Stop disc, fired': '途中圆池（烧成后）', 'stops fit': '个圆池放得下', 'stops on the route': '途中圆池', 'none': '无',
   'Start disc, fired': '起点圆池（烧成后）', 'End disc, fired': '终点圆池（烧成后）',
   'Light': '浅色', 'Dark': '深色', 'Switch to light': '切换到浅色', 'Switch to dark': '切换到深色',
   // stats and messages

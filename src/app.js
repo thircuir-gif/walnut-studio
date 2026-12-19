@@ -1,8 +1,8 @@
 {
 const $ = id => document.getElementById(id);
-const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder','startSize','endSize','stops','stopSize'];
+const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder','startSize','endSize','stops','stopSize','roadStops'];
 const fmt = { spacing: v => v.toFixed(2) + ' mm', width: v => Math.round(v * 100) + '% of spacing', depth: v => v.toFixed(2) + ' mm', wobble: v => v.toFixed(2) + ' mm',
-  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', startSize: v => 'Ø ' + v.toFixed(1) + ' mm', endSize: v => 'Ø ' + v.toFixed(1) + ' mm', stops: v => v ? String(Math.round(v)) : 'none', stopSize: v => 'Ø ' + v.toFixed(1) + ' mm', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
+  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', startSize: v => 'Ø ' + v.toFixed(1) + ' mm', endSize: v => 'Ø ' + v.toFixed(1) + ' mm', stops: v => v ? String(Math.round(v)) : 'none', roadStops: v => v ? String(Math.round(v)) : 'none', stopSize: v => 'Ø ' + v.toFixed(1) + ' mm', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
 const SHAPE_NAME = { round: 'Round', lion: '狮子头 Lion head', tiger: '虎头 Tiger head', hat: '官帽 Official\'s hat', heart: '鸡心 Heart', lantern: '灯笼 Lantern', moon: '月 Moon',
   mercury: '水星 Mercury', venus: '金星 Venus', earth: '地球 Earth', mars: '火星 Mars', jupiter: '木星 Jupiter', saturn: '土星 Saturn', uranus: '天王星 Uranus', neptune: '海王星 Neptune', pluto: '冥王星 Pluto' };
 const BODY_INFO = {   // default surface, relief, and where the heights come from
@@ -48,7 +48,7 @@ function loadMap(name) {
 }
 const needsMap = p => ['moon', 'mercury', 'venus', 'earth', 'mars'].includes(p.shape) && p.texture === 'real';
 const read = () => ({
-  seed: Math.max(1, parseInt($('seed').value) || 1), style: $('style').value, route: $('route').value, rim: $('rim').checked,
+  seed: Math.max(1, parseInt($('seed').value) || 1), style: $('style').value, route: $('route').value, oracleLayout: $('oracleLayout').value, oracleLinks: $('oracleLinks').value, rim: $('rim').checked,
   rimStyle: $('rimStyle').value, shape: $('shape').value, texture: $('texture').value, pair: $('pair').checked, pairMode: $('pairMode').value, spareOn: $('spareOn').checked, spareSpot: $('spareSpot').value,
   fired: +$('fired').value || 45, shrink: +$('shrink').value || 0, parts: +$('parts').value, draft: +$('draft').value || 3, res: +$('res').value,
   ...Object.fromEntries(NUM.map(k => [k, +$(k).value])) });
@@ -66,7 +66,7 @@ const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = tr(fmt[k](+$(
   for (const o of $('texture').options) o.hidden = o.disabled = !allowed.includes(o.value);
   if ($('texture').selectedOptions[0]?.disabled) $('texture').value = allowed[0];
   const tx = $('texture').value, nat = tx !== 'maze'; $('fsWrinkle').hidden = !nat; $('fsMaze').hidden = nat; $('routeL').hidden = nat;
-  const orc = $('route').value === 'oracle'; $('stopsRow').hidden = orc; $('endSizeL').textContent = tr(orc ? 'Trigram discs, fired' : 'End disc, fired');
+  const orc = $('route').value === 'oracle'; $('stopsRow').hidden = orc; $('oracleBox').hidden = !orc || nat; $('oracleLinks').disabled = $('roadStops').disabled = $('oracleLayout').value === 'jiuqu'; $('endSizeL').textContent = tr(orc ? 'Trigram discs, fired' : 'End disc, fired');
   $('fsBody').hidden = moon; $('moonNote').hidden = !moon; if (moon) $('moonNote').textContent = tr(BODY_INFO[sh].src);
   $('wrLegend').textContent = tr(moon ? 'Relief' : 'Wrinkles'); $('wrLab').textContent = tr(moon ? 'Relief depth, fired' : 'Wrinkle depth, fired');
   $('fsLab').textContent = tr(moon ? 'Crater spacing' : 'Wrinkle size'); $('foldSize').closest('.row').hidden = moon && tx !== 'imagined' || sh === 'pluto';
@@ -111,14 +111,24 @@ function paint() {
     const col = mesh.geometry.getAttribute('color').array, F = r.indices, m = r.solMask, P0 = lin(PORC), C0 = lin(COB);
     if (view === 'parts') {
       for (let f = 0; f < F.length / 3; f++) { const c = lin(PAL[r.labels[f]]); for (let k = 0; k < 3; k++) col.set(c, F[f * 3 + k] * 3); }
+    } else if (view === 'paint' && r.chips && r.design.marks.oracle) { const pc = r.design.marks.oracle.map(d => lin(hexRGB(d.color)));
+      for (let i = 0; i < col.length / 3; i++) { const k = r.chips[i]; col.set(k >= 0 ? pc[k] : P0, i * 3); }
     } else for (let i = 0; i < col.length / 3; i++) { const t = view === 'sol' ? m[i] : 0; col[i * 3] = P0[0] + (C0[0] - P0[0]) * t; col[i * 3 + 1] = P0[1] + (C0[1] - P0[1]) * t; col[i * 3 + 2] = P0[2] + (C0[2] - P0[2]) * t; }
     mesh.geometry.getAttribute('color').needsUpdate = true; });
   paths.forEach(p => p.group.visible = view === 'sol');
   meshes.forEach((mesh, j) => { const ex = mesh.userData.extras; if (!ex) return; ex.dots.visible = view === 'parts';
     if (ex.spare) ex.spare.material.color.setRGB(...(view === 'parts' ? lin(PAL[ex.piece]) : lin(PORC))); });
-  for (const [id, v] of [['vPorc', 'porc'], ['vSol', 'sol'], ['vParts', 'parts']]) $(id).setAttribute('aria-pressed', view === v);
+  meshes.forEach(mesh => { const ex = mesh.userData.extras; if (ex && ex.tags) ex.tags.visible = view === 'paint'; });
+  for (const [id, v] of [['vPorc', 'porc'], ['vSol', 'sol'], ['vParts', 'parts'], ['vPaint', 'paint']]) $(id).setAttribute('aria-pressed', view === v);
 }
 const dotMat = new THREE.MeshBasicMaterial({ color: 0xc08a72 }), dotGeo = new THREE.SphereGeometry(0.9, 14, 10);
+const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+// a name tag for a painted disc: a small label that floats just off the surface
+function tagSprite(text) { const cv = document.createElement('canvas'), x = cv.getContext('2d'), f = '600 44px "Noto Serif SC", serif'; x.font = f;
+  const w = Math.ceil(x.measureText(text).width) + 28; cv.width = w; cv.height = 64; x.font = f; x.fillStyle = 'rgba(250,248,243,0.92)'; x.fillRect(0, 0, w, 64);
+  x.strokeStyle = 'rgba(40,36,30,0.55)'; x.lineWidth = 2; x.strokeRect(1, 1, w - 2, 62); x.fillStyle = '#1b1915'; x.textBaseline = 'middle'; x.fillText(text, 14, 34);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true }));
+  s.scale.set(w / 64 * 3.2, 3.2, 1); return s; }
 function showExtras() {         // spare funnel (all views) and natch spots (Mold pieces view)
   const p = read();
   meshes.forEach((mesh, j) => { const r = results[j], c = mesh.userData.c, old = mesh.userData.extras;
@@ -130,6 +140,11 @@ function showExtras() {         // spare funnel (all views) and natch spots (Mol
         ex.spare = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0, transparent: true, opacity: 0.38, depthWrite: false }));   // the spare reads as a ghost; it is cut off after casting ex.piece = q.piece; group.add(ex.spare);
         avoid = q.axis.map(v => v * (q.reach + p.spareLen * 1.2 / (1 - p.shrink / 100))); } }
     for (const n of WM.natches(r, { offset: 12, avoid, avoidR: 16 / (1 - p.shrink / 100) })) { const d = new THREE.Mesh(dotGeo, dotMat); d.position.set(...n.onLine); ex.dots.add(d); }
+    const mk = r.design.marks;
+    if (mk.oracle && r.chips) { ex.tags = new THREE.Group(); group.add(ex.tags); const P = r.positions;
+      mk.oracle.forEach((d, k) => { let sx = 0, sy = 0, sz = 0, n = 0; for (let i = 0; i < r.chips.length; i++) if (r.chips[i] === k) { sx += P[i * 3]; sy += P[i * 3 + 1]; sz += P[i * 3 + 2]; n++; }
+        if (!n) return; const v = new THREE.Vector3(sx / n, sy / n, sz / n), out = v.clone().normalize().multiplyScalar(4.5); const tg = tagSprite(d.name); tg.position.copy(v.add(out)); ex.tags.add(tg); });
+      ex.tags.visible = view === 'paint'; }
     mesh.add(group); mesh.userData.extras = ex; });
   paint();
 }
@@ -154,12 +169,14 @@ function show(rs) {
     return mesh; });
   results = rs; result = rs[0];
   const hasSol = rs.some(r => r.solution.length); $('vSol').disabled = !hasSol; if (!hasSol && view === 'sol') view = 'porc';
+  const hasPaint = rs.some(r => r.chips && r.design.marks.oracle); $('vPaint').hidden = !hasPaint; if (!hasPaint && view === 'paint') view = 'porc';
   showExtras();
   if (fittedFor !== rs.length) { const L = Math.max(...rs[0].stats.print); controls.target.set(0, -L * 0.18, 0); camera.position.setLength(L * (rs.length > 1 ? 4.9 : 3.9)); controls.update(); fittedFor = rs.length; }
 }
 $('vPorc').onclick = () => { view = 'porc'; paint(); };
 $('vSol').onclick = () => { view = 'sol'; t0 = performance.now(); paint(); };
 $('vParts').onclick = () => { view = 'parts'; paint(); };
+$('vPaint').onclick = () => { view = 'paint'; paint(); };
 const resize = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
 const ro = new ResizeObserver(resize); ro.observe(stage); resize();
 let t0 = performance.now();
@@ -169,6 +186,9 @@ let t0 = performance.now();
     const dur = 9000, u = still ? 1 : Math.min(1, Math.max(0, (now - t0) % (dur + 1500)) / dur);
     for (const p of paths) { p.tube.geometry.setDrawRange(0, Math.ceil(u * p.segs) * p.radial * 6); p.bead.position.copy(p.curve.getPointAt(Math.min(0.9999, u))); }
   }
+  if (view === 'paint') { const cw = new THREE.Vector3(), pw = new THREE.Vector3(), cp = camera.position;
+    meshes.forEach(mesh => { const ex = mesh.userData.extras; if (!ex || !ex.tags) return; mesh.getWorldPosition(cw);
+      ex.tags.children.forEach(t => { t.getWorldPosition(pw); const n = pw.clone().sub(cw).normalize(), v = cp.clone().sub(pw).normalize(); t.visible = n.dot(v) > 0.12; }); }); }
   renderer.render(scene, camera); requestAnimationFrame(loop);
 })(performance.now());
 
@@ -200,7 +220,7 @@ function full() { clearTimeout(fullTimer); pendingFast = false; build(false).the
 const SPAREK = ['spareDia', 'spareTop', 'spareLen'];
 for (const id of ['spareOn', 'spareSpot']) $(id).addEventListener('change', () => { syncOut(); showExtras(); });
 NUM.forEach(k => { if (SPAREK.includes(k)) { $(k).addEventListener('input', () => { syncOut(); showExtras(); }); return; } $(k).addEventListener('input', () => { syncOut(); live(); }); $(k).addEventListener('change', () => { clearTimeout(fullTimer); fullTimer = setTimeout(full, 250); }); });
-for (const id of ['seed', 'style', 'route', 'rim', 'fired', 'shrink', 'parts', 'draft', 'res', 'texture', 'pair', 'pairMode', 'rimStyle']) $(id).addEventListener('change', () => { syncOut(); live(); });
+for (const id of ['oracleLayout', 'oracleLinks', 'seed', 'style', 'route', 'rim', 'fired', 'shrink', 'parts', 'draft', 'res', 'texture', 'pair', 'pairMode', 'rimStyle']) $(id).addEventListener('change', () => { syncOut(); live(); });
 $('shape').addEventListener('change', () => { const sh = $('shape').value, was = $('shape').dataset.was || 'round';
   const walnut = s => s !== 'round' && !isBody(s);
   if (walnut(sh) && was === 'round') write(CLASSIC);                       // classic shapes start as natural walnuts at 42 mm
@@ -262,7 +282,11 @@ function stats(ss, p) {
     [fast ? '…' : Math.round(Math.min(...ss.map(x => x.reliefKept)) * 100) + '%', (isBody(p.shape) && p.texture !== 'maze' ? 'relief' : p.texture === 'natural' ? 'wrinkle' : 'groove') + ' depth kept', ''],
     [fast ? '…' : Math.min(...ss.map(x => x.minDraft)).toFixed(1) + '°', 'min. draft', ''],
     [fast ? 'Preview' : safe ? 'Mold-safe' : bad + ' faces', p.parts + ' pieces' + (ss.length > 1 ? ', both' : ''), fast ? '' : safe ? 'good' : 'bad'],
-    s.stopsAsked && p.texture === 'maze' ? [s.stops + (s.stops < s.stopsAsked ? ' of ' + s.stopsAsked : ''), s.stops < s.stopsAsked ? 'stops fit' : 'stops on the route', s.stops < s.stopsAsked ? 'bad' : ''] : null,
+    s.oracle && s.linksAsked ? [s.links + (s.links < s.linksAsked ? ' of ' + s.linksAsked : ''), 'links', s.links < s.linksAsked ? 'bad' : ''] : null,
+    s.oracle && p.roadStops ? [String(s.roadStops), 'discs on the roads', ''] : null,
+    s.marks.oracle ? [String(s.marks.oracle.length), 'discs to paint', ''] : null,
+    s.oracleFailed ? ['Oracle', 'did not fit, plain route', 'bad'] : null,
+    s.stopsAsked && p.texture === 'maze' && !s.marks.oracle ? [s.stops + (s.stops < s.stopsAsked ? ' of ' + s.stopsAsked : ''), s.stops < s.stopsAsked ? 'stops fit' : 'stops on the route', s.stops < s.stopsAsked ? 'bad' : ''] : null,
     route != null ? [String(route) + (ss.length > 1 ? ' / ' + (ss[1].marks.steps ?? '') : ''), 'route steps', ''] : [SHAPE_NAME[p.shape].split(' ')[0], ss.length > 1 ? 'matched pair' : 'shape', ''],
   ].filter(Boolean);
   if (LANG === 'zh') items.forEach(it => { it[0] = tr(it[0]); it[1] = tr(it[1]); if (it[1] === 'shape' || it[1] === '形状') it[0] = it[0]; });
@@ -340,6 +364,23 @@ function guideImages(H) {
     paintWith((f, v) => { const t = solMask[v]; return [0, 1, 2].map(i => PC[i] + (CB[i] - PC[i]) * t); }); tubes.visible = true;
     panels.push(label(shot([0.35, -0.6, 0.75]), 'Solution, top half', 'blue groove, orange route'));
     panels.push(label(shot([-0.35, 0.6, -0.75], [0, 0, 1]), 'Solution, bottom half', 'blue groove, orange route'));
+    tubes.visible = false;
+    const chips = H.coarse.chips, OR = H.marks.oracle;
+    if (chips && OR) {   // painting key: each disc in its colour, with its name, seen from above and from below
+      const cols = OR.map(d => hexRGB(d.color).map(lin)), cen = OR.map(() => [0, 0, 0, 0]);
+      for (let v = 0; v < chips.length; v++) { const k = chips[v]; if (k >= 0) { cen[k][0] += P[v * 3]; cen[k][1] += P[v * 3 + 1]; cen[k][2] += P[v * 3 + 2]; cen[k][3]++; } }
+      paintWith((f, v) => chips[v] >= 0 ? cols[chips[v]] : PC);
+      const tagged = (cv, front) => { const x = cv.getContext('2d'); m.updateMatrixWorld();
+        OR.forEach((d, k) => { const q = cen[k]; if (!q[3]) return; const w = new THREE.Vector3(q[0] / q[3], q[1] / q[3], q[2] / q[3]); const nz = w.clone().sub(c);
+          w.applyMatrix4(m.matrixWorld); const facing = nz.normalize().dot(cam.position.clone().normalize()); if (facing < 0.15) return; w.project(cam);
+          const px = (w.x + 1) / 2 * S, py = (1 - w.y) / 2 * S; x.font = '600 22px "Noto Serif SC", serif'; const tw = x.measureText(d.name).width;
+          x.fillStyle = 'rgba(250,248,243,0.9)'; x.fillRect(px + 9, py - 30, tw + 12, 28); x.strokeStyle = '#555'; x.lineWidth = 1; x.strokeRect(px + 9, py - 30, tw + 12, 28);
+          x.beginPath(); x.moveTo(px, py); x.lineTo(px + 9, py - 16); x.stroke(); x.fillStyle = '#1b1915'; x.fillText(d.name, px + 15, py - 9); });
+        return cv; };
+      panels.push(label(tagged(shot([0.12, -0.25, 1], [0, 1, 0])), 'Painting key, top half', 'each disc in its glaze colour'));
+      panels.push(label(tagged(shot([0.12, 0.25, -1], [0, 1, 0])), 'Painting key, bottom half', 'seen from below'));
+      paintWith(() => PC);
+    }
   } else {
     panels.push(label(shot([0, 0, 1], [0, 1, 0]), 'Face', 'seam all round, tip up'));
     panels.push(label(shot([1, 0, 0.0001], [0, 1, 0]), 'Side', 'seam edge-on'));
@@ -354,9 +395,13 @@ function guideImages(H) {
     !p.rim ? 'No rim' : p.rimStyle === 'flat' ? `Rim: flat ${p.rimWidth} mm, ${p.rimHeight} mm high, bead ${p.bead} mm${p.parts === 4 ? ' (4° crown)' : ''}` : `Rim: round, ${p.rimWidth} mm wide, ${p.rimHeight} mm high`,
     `Min. draft ${st.minDraft.toFixed(1)}°, ${isBody(p.shape) ? "relief" : p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
     `${(st.triangles / 1e6).toFixed(2)}M triangles; ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked`, ''];
-  if (mk.entry) L.push(`Start disc Ø ${p.startSize} mm (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `End disc Ø ${p.endSize} mm (bottom) at ${az(mk.exit)}`);
-  if (mk.oracle) { const dz = v => v[2] > 0 ? 'top' : 'bottom', nm = k => mk.oracle.filter(d => d.kind === k);
-    L.push(`八卦 oracle: start 太极 Ø ${p.startSize} mm (${dz(nm('start')[0].dir)}, ${az(nm('start')[0].dir)})`, `Stops Ø ${p.stopSize} mm: ` + nm('stop').map(d => `${d.name} ${az(d.dir)}`).join(', '), `Trigrams Ø ${p.endSize} mm (bottom), Fu Xi circle:`, '   ' + nm('end').slice(0, 4).map(d => `${d.name} ${az(d.dir)}`).join(', '), '   ' + nm('end').slice(4).map(d => `${d.name} ${az(d.dir)}`).join(', '), `Two tunnels under the rim at ${az(mk.tunnels[0])} (阳) and ${az(mk.tunnels[1])} (阴)`, '   carve both by hand at leather-hard'); }
+  if (mk.oracle) {}
+  else if (mk.entry) L.push(`Start disc Ø ${p.startSize} mm (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `End disc Ø ${p.endSize} mm (bottom) at ${az(mk.exit)}`);
+  if (mk.oracle) { const OR = mk.oracle, named = OR.filter(d => d.kind !== 'way'), LAY = { fuxi: '先天八卦 Fu Xi oracle', kingwen: '后天八卦 King Wen, one road through the year', wuxing: '五行 five elements', jiuqu: '九曲 nine stars' };
+    L.push(`${LAY[mk.layout] || 'Oracle'}: ${OR.length} discs to paint, see the painting key`);
+    for (let i = 0; i < named.length; i += 4) L.push('   ' + named.slice(i, i + 4).map(d => `${d.name} ${az(d.dir)}${d.dir[2] > 0 ? '↑' : '↓'}`).join(', '));
+    if (OR.length > named.length) L.push(`   plus ${OR.length - named.length} plain discs on the roads`);
+    L.push(`Disc floors: start Ø ${p.startSize}, stops Ø ${p.stopSize}, endings Ø ${p.endSize} mm fired`, (mk.tunnels || []).length ? `Tunnel${mk.tunnels.length > 1 ? 's' : ''} under the rim at ${mk.tunnels.map(az).join(', ')}; carve by hand at leather-hard` : mk.tunnel ? `Tunnel under the rim at ${az(mk.tunnel)}; carve by hand at leather-hard` : ''); }
   if (mk.stops?.length) L.push(`Stops: ${mk.stops.length} discs Ø ${p.stopSize} mm, evenly along the route`);
   else if (mk.top) L.push('Two mazes, entry and exit of each at the rim');
   else if (isBody(p.shape)) L.push(p.shape === 'moon' ? 'Lunar north toward +Y; near side faces +Z' : 'North toward +Z; the rim plane is the equator', p.texture === 'imagined' && p.shape !== 'pluto' ? 'Imagined craters and plains' : (p.texture === 'real' ? 'Real heights' : 'Made by rules'), `Relief ${p.wrinkle} mm fired` + (p.texture === 'real' ? ` (heights: ${{ moon: 'LRO/LROC GLD100', mercury: 'MESSENGER', venus: 'Magellan', earth: 'NOAA ETOPO5', mars: 'MOLA' }[p.shape]})` : ''));
@@ -418,6 +463,9 @@ hdBtn.onclick = async () => {
       prog('HD ' + who + 'drawing the guide sheet', f0 + 0.9 / n); await new Promise(r => setTimeout(r, 30));
       const [sheet, pv] = guideImages(H);
       H.files.push([H.name + '_mold_guide.png', await pngOf(sheet)], [H.name + '_preview.png', await pngOf(pv)]);
+      if (H.marks.oracle) { const p2 = H.design.params, size = d => d.kind === 'start' ? p2.startSize : d.kind === 'end' ? p2.endSize : p2.stopSize, EL = { wood: '木 wood', fire: '火 fire', earth: '土 earth', metal: '金 metal', water: '水 water', plain: 'unpainted', free: 'free', rahu: '罗睺', ketu: '计都' };
+        const rows = [['disc', 'name', 'kind', 'element', 'colour', 'diameter_fired_mm', 'azimuth_deg', 'latitude_deg']].concat(H.marks.oracle.map(d => [d.key, d.name, d.kind, EL[d.paint] || d.paint, d.color, size(d), Math.round(Math.atan2(d.dir[1], d.dir[0]) * 180 / Math.PI), Math.round(Math.asin(d.dir[2]) * 180 / Math.PI)]));
+        H.files.push([H.name + '_painting_key.csv', new TextEncoder().encode('\ufeff' + rows.map(r => r.join(',')).join('\n') + '\n')]); }
       const st = H.stats; allSafe = allSafe && st.safe; if (H.spWarn) sums.push('Spare: ' + H.spWarn);
       const readme = [(n > 1 ? `WALNUT ${'AB'[j]} OF A MATCHED PAIR, HD build` : 'WALNUT, HD build'),
         `${SHAPE_NAME[p.shape]}, ${isBody(p.shape) ? ({ real: 'real heights', imagined: 'imagined surface', bands: 'cloud bands' })[p.texture] || p.texture : p.texture === 'natural' ? 'natural wrinkles' : p.style + ' maze'}, seed ${p.seed}, ${p.parts}-part slip mold, ${p.fired} mm fired, ${p.shrink}% shrinkage`, '',
@@ -431,6 +479,7 @@ hdBtn.onclick = async () => {
         `                               dome standing proud on the parting face; the next piece forms the socket. Use soft soap as usual.`,
         `${H.name}_mold_guide.png      guide sheet for the mold maker` + (p.texture === 'natural' ? '' : ', with the solution route'),
         `${H.name}_preview.png         three views of the finished form`,
+        ...(H.marks.oracle ? [`${H.name}_painting_key.csv    every disc: name, glaze colour, size, position`] : []),
         `${H.name}_design.json         the design file`, '',
         `Checks on the smooth master: min. draft ${st.minDraft.toFixed(2)}°, each piece one region: ${st.piecesOk ? 'yes' : 'NO'},`,
         `pull paths blocked: ${st.blocked} of ${st.tested.toLocaleString('en')} (every face tested). Relief depth kept ${Math.round(st.kept * 100)}%.`,
@@ -448,6 +497,7 @@ hdBtn.onclick = async () => {
         `                               圆头露出分模面；下一块浇上去就形成凹位。照常涂肥皂水脱模剂。`,
         `${H.name}_mold_guide.png      给做模师傅的说明图（英文）` + (p.texture === 'natural' ? '' : '，含迷宫解法路线'),
         `${H.name}_preview.png         成品三视图`,
+        ...(H.marks.oracle ? [`${H.name}_painting_key.csv    每个圆池：名称、釉色、尺寸、位置`] : []),
         `${H.name}_design.json         设计文件`, '',
         `光滑母模检查结果：最小拔模角 ${st.minDraft.toFixed(2)}°，每块模为一个整体：${st.piecesOk ? '是' : '否'}，`,
         `受阻的脱模路径：${st.tested.toLocaleString('en')} 条中 ${st.blocked} 条（每个面都测试过）。纹路/沟槽深度保留 ${Math.round(st.kept * 100)}%。`,
