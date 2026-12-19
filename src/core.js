@@ -33,7 +33,7 @@ const DEFAULTS = {
   route: 'tunnel',                                 // 'tunnel' | 'two'
   parts: 6, draft: 3.0, res: 110,
   shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
-  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false, startSize: 4, endSize: 4,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
+  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false, startSize: 4, endSize: 4, stops: 0, stopSize: 3,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
 };
 // lunar height map (8-bit equirectangular, centred on 180° longitude), set once by the page
 // Solar system bodies. pole: which axis is north ('y' = the walnut's tip axis; 'z' = the seam is the equator,
@@ -240,7 +240,7 @@ async function generate(opts, onProgress = () => {}) {
   const CD = o.depth / S, PR = o.width * o.spacing;
   const flatRim = o.rim && o.rimStyle === 'flat';
   const crease = o.rim && o.parts === 4;
-  const FR = flatRim ? flatRimProfile(o.rimWidth / S / 2, o.rimHeight / S, Math.max(0, o.bead ?? 0.15) / S, Math.max(0.5, o.shoulder ?? 2.5) / S, crease, o.shape === 'saturn' ? 1 / S : 0) : null;
+  const FR = flatRim ? flatRimProfile(o.rimWidth / S / 2, o.rimHeight / S, Math.max(0, o.bead ?? 0.15) / S, Math.max(0.05, o.shoulder ?? 2.5) / S, crease, o.shape === 'saturn' ? 1 / S : 0) : null;
   const rimHalf = !o.rim ? 0 : flatRim ? FR.half : o.rimWidth / S / 2, rimH = o.rim ? o.rimHeight / S : 0;
   const rimF = flatRim ? FR.f : rimProfile(rimHalf, rimH, crease);
   const rimEdge = flatRim ? FR.start : rimHalf;     // where grooves and wrinkles may begin
@@ -360,6 +360,48 @@ async function generate(opts, onProgress = () => {}) {
       solSeqs.push(dd.length ? pathTo(T.par, ex) : [footAt(azOf(C[en]), s, PR * 1.35), ...pathTo(T.par, ex), footAt(azOf(C[ex]), s, PR * 1.35)]);
     }
   }
+  // stops: extra discs on the solution path, at even steps between start and end, for telling a story along the way
+  const nStops = Math.max(0, Math.min(12, Math.round(o.stops || 0)));
+  if (nStops && discs.length) {
+    const rStop = (o.stopSize ?? 3) / S / 2, latMin = ringZ + 2 * PR + 0.45;
+    const route = []; solSeqs.forEach((q, k) => q.forEach(v => { if (typeof v === 'number' && v < nLat) route.push([v, k]); }));
+    const posOf = new Map(); route.forEach(([v], i) => { if (!posOf.has(v)) posOf.set(v, i); });
+    const dmm = (a, b) => Math.hypot(C[a][0] - C[b][0], C[a][1] - C[b][1], C[a][2] - C[b][2]) * R0;
+    const treeNodes = new Set(); for (const [u, v] of edges) { treeNodes.add(u); treeNodes.add(v); }
+    const fits = i => { const [v, k] = route[i];
+      if (Math.abs(Math.asin(Math.max(-1, Math.min(1, C[v][2])))) * R0 < latMin + rStop) return false;
+      for (const d of discs) if (dmm(v, d.node) < d.r + rStop + 2 * PR + 0.5 * o.spacing) return false;
+      // the only path cells near the stop are the ones just before and after it, so the basin never joins two parts of the route
+      for (const [w, j] of posOf) if (dmm(v, w) < rStop + 0.55 * o.spacing + PR) { if (route[j][1] !== k) return false; let lo = Math.min(i, j), hi = Math.max(i, j); for (let t = lo; t <= hi; t++) if (dmm(v, route[t][0]) >= rStop + 0.55 * o.spacing + PR) return false; }
+      return true; };
+    const used = [];
+    for (let s2 = 1; s2 <= nStops; s2++) {
+      const target = Math.round(route.length * s2 / (nStops + 1));
+      for (let off = 0; off < route.length / (2 * (nStops + 1)); off++) {
+        const cand = [target + off, target - off].find(i => i > 0 && i < route.length - 1 && !used.includes(i) && fits(i));
+        if (cand != null) { used.push(cand); discs.push({ node: route[cand][0], r: rStop, kind: 'stop', order: s2 }); break; }
+      }
+    }
+    // clear the cells under each stop that are not on the route, then reattach whatever that cut off
+    const gone = new Set();
+    for (const d of discs) if (d.kind === 'stop') for (const v of treeNodes) if (!posOf.has(v) && v < nLat && dmm(v, d.node) < d.r + 0.55 * o.spacing) gone.add(v);
+    if (gone.size) {
+      edges = edges.filter(([u, v]) => !gone.has(u) && !gone.has(v));
+      const par = new Map(); const fd = x => { while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+      for (const v of treeNodes) if (!gone.has(v)) par.set(v, v);
+      const un = (a, b) => par.set(fd(a), fd(b));
+      for (const [u, v] of edges) un(u, v);
+      const main = () => new Set(route.map(([v]) => fd(v)));
+      const near = v => discs.some(d => d.kind === 'stop' && dmm(v, d.node) < d.r + 0.55 * o.spacing);
+      let grew = true;
+      while (grew) { grew = false; const M = main(); const cand = [];
+        for (const v of par.keys()) if (!M.has(fd(v))) for (const w of nbr[v]) if (par.has(w) && M.has(fd(w)) && !near(w)) cand.push([v, w]);
+        for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+        for (const [v, w] of cand) if (fd(v) !== fd(w)) { const MM = main(); if (MM.has(fd(w)) && !MM.has(fd(v))) { edges.push([v, w]); un(v, w); grew = true; } } }
+      const M = main(); edges = edges.filter(([u]) => M.has(fd(u)));   // anything still cut off is left plain
+    }
+  }
+  marks.stops = discs.filter(d => d.kind === 'stop').sort((p, q) => p.order - q.order).map(d => C[d.node]);
   // ---- corridor centrelines ----
   const Pn = C.slice(), adj = new Map(); const addE = (u, v) => { (adj.get(u) || adj.set(u, []).get(u)).push(v); (adj.get(v) || adj.set(v, []).get(v)).push(u); };
   for (const [u, v] of edges) addE(u, v);
@@ -646,7 +688,7 @@ async function generate(opts, onProgress = () => {}) {
   const solution = solPaths.map(p => { const a = new Float32Array(p.pts.length * 3);
     let r0 = 0; p.pts.forEach((v, i) => { const r = p.under[i] ? r0 : radAt(v); r0 = r; const rr = (r + 0.25) * ks; a[i * 3] = v[0] * rr; a[i * 3 + 1] = v[1] * rr; a[i * 3 + 2] = v[2] * rr; }); return a; });
   let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = Math.abs(grooveS[i]); kept += g * scale[i]; wsum += g; }
-  const stats = { fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
+  const stats = { stops: discs.filter(d => d.kind === 'stop').length, stopsAsked: Math.max(0, Math.min(12, Math.round(o.stops || 0))), fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
     print: ext.map(e => e * ks), fired: ext.map(e => e * ks * S), cells: C.length, marks, faces: nf };
   // design file for the production script
   const grid = []; for (let la = -90; la <= 90; la += 2) for (let lo = -180; lo < 180; lo += 2) { const a = la * Math.PI / 180, b = lo * Math.PI / 180; grid.push(+bodyAt(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)).toFixed(4)); }

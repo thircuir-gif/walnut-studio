@@ -48,7 +48,8 @@ const ZH = {
   '土星 Saturn': '土星', '木星 Jupiter': '木星',
   'Form': '造型', 'New variation': '换一个',
   'Planets': '行星', 'Category': '类别',
-  'Start disc, fired': '起点圆台（烧成后）', 'End disc, fired': '终点圆台（烧成后）',
+  'Stops on the route': '途中圆池数量', 'Stop disc, fired': '途中圆池（烧成后）', 'stops fit': '个圆池放得下', 'stops on the route': '途中圆池', 'none': '无',
+  'Start disc, fired': '起点圆池（烧成后）', 'End disc, fired': '终点圆池（烧成后）',
   'Light': '浅色', 'Dark': '深色', 'Switch to light': '切换到浅色', 'Switch to dark': '切换到深色',
   // stats and messages
   'mm fired': '毫米（烧成后）', 'mm fired, walnut A': '毫米（烧成后，A）', 'wrinkle depth kept': '纹路深度保留', 'groove depth kept': '沟槽深度保留', 'relief depth kept': '起伏深度保留', 'min. draft': '最小拔模角',
@@ -75,6 +76,7 @@ const ZHRE = [
   [/^([\d.]+) mm high, ([\d.]+) wide$/, m => `高 ${m[1]} 毫米，宽 ${m[2]}`],
   [/^([\d.]+) mm$/, m => `${m[1]} 毫米`],
   [/^Ø ([\d.]+) mm$/, m => `直径 ${m[1]} 毫米`],
+  [/^(\d+) of (\d+)$/, m => `${m[1]} / ${m[2]}`],
   [/^none$/, () => '无'], [/^identical$/, () => '完全相同'],
 ];
 let LANG = (() => { try { const s = localStorage.getItem('wm-lang'); if (s) return s; } catch (e) {} return /^zh/i.test(navigator.language || '') ? 'zh' : 'en'; })();

@@ -1,8 +1,8 @@
 {
 const $ = id => document.getElementById(id);
-const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder','startSize','endSize'];
+const NUM = ['spacing','width','depth','wobble','roundness','lopsided','tilt','rimWidth','rimHeight','wrinkle','foldSize','similar','spareDia','spareTop','spareLen','bead','shoulder','startSize','endSize','stops','stopSize'];
 const fmt = { spacing: v => v.toFixed(2) + ' mm', width: v => Math.round(v * 100) + '% of spacing', depth: v => v.toFixed(2) + ' mm', wobble: v => v.toFixed(2) + ' mm',
-  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', startSize: v => 'Ø ' + v.toFixed(1) + ' mm', endSize: v => 'Ø ' + v.toFixed(1) + ' mm', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
+  roundness: v => Math.round(v * 100) + '%', lopsided: v => Math.round(v * 100) + '%', tilt: v => Math.round(v * 100) + '%', rimWidth: v => v.toFixed(1) + ' mm', rimHeight: v => v.toFixed(2) + ' mm', wrinkle: v => v.toFixed(2) + ' mm', foldSize: v => Math.round(v * 100) + '%', startSize: v => 'Ø ' + v.toFixed(1) + ' mm', endSize: v => 'Ø ' + v.toFixed(1) + ' mm', stops: v => v ? String(Math.round(v)) : 'none', stopSize: v => 'Ø ' + v.toFixed(1) + ' mm', bead: v => v <= 0 ? 'none' : v.toFixed(2) + ' mm high, ' + (v * 10 / 3).toFixed(1) + ' wide', shoulder: v => v.toFixed(1) + ' mm', similar: v => v >= 0.95 ? 'identical' : Math.round(v * 100) + '%', spareDia: v => v.toFixed(1) + ' mm', spareTop: v => v + ' mm', spareLen: v => v + ' mm' };
 const SHAPE_NAME = { round: 'Round', lion: '狮子头 Lion head', tiger: '虎头 Tiger head', hat: '官帽 Official\'s hat', heart: '鸡心 Heart', lantern: '灯笼 Lantern', moon: '月 Moon',
   mercury: '水星 Mercury', venus: '金星 Venus', earth: '地球 Earth', mars: '火星 Mars', jupiter: '木星 Jupiter', saturn: '土星 Saturn', uranus: '天王星 Uranus', neptune: '海王星 Neptune', pluto: '冥王星 Pluto' };
 const BODY_INFO = {   // default surface, relief, and where the heights come from
@@ -260,8 +260,9 @@ function stats(ss, p) {
     [fast ? '…' : Math.round(Math.min(...ss.map(x => x.reliefKept)) * 100) + '%', (isBody(p.shape) && p.texture !== 'maze' ? 'relief' : p.texture === 'natural' ? 'wrinkle' : 'groove') + ' depth kept', ''],
     [fast ? '…' : Math.min(...ss.map(x => x.minDraft)).toFixed(1) + '°', 'min. draft', ''],
     [fast ? 'Preview' : safe ? 'Mold-safe' : bad + ' faces', p.parts + ' pieces' + (ss.length > 1 ? ', both' : ''), fast ? '' : safe ? 'good' : 'bad'],
+    s.stopsAsked && p.texture === 'maze' ? [s.stops + (s.stops < s.stopsAsked ? ' of ' + s.stopsAsked : ''), s.stops < s.stopsAsked ? 'stops fit' : 'stops on the route', s.stops < s.stopsAsked ? 'bad' : ''] : null,
     route != null ? [String(route) + (ss.length > 1 ? ' / ' + (ss[1].marks.steps ?? '') : ''), 'route steps', ''] : [SHAPE_NAME[p.shape].split(' ')[0], ss.length > 1 ? 'matched pair' : 'shape', ''],
-  ];
+  ].filter(Boolean);
   if (LANG === 'zh') items.forEach(it => { it[0] = tr(it[0]); it[1] = tr(it[1]); if (it[1] === 'shape' || it[1] === '形状') it[0] = it[0]; });
   lastStats = [ss, p];
   $('stats').innerHTML = items.map(([b, t, c]) => `<div class="stat ${c}"><b>${b}</b><span>${t}</span></div>`).join('');
@@ -352,6 +353,7 @@ function guideImages(H) {
     `Min. draft ${st.minDraft.toFixed(1)}°, ${isBody(p.shape) ? "relief" : p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
     `${(st.triangles / 1e6).toFixed(2)}M triangles; ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked`, ''];
   if (mk.entry) L.push(`Start disc Ø ${p.startSize} mm (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `End disc Ø ${p.endSize} mm (bottom) at ${az(mk.exit)}`);
+  if (mk.stops?.length) L.push(`Stops: ${mk.stops.length} discs Ø ${p.stopSize} mm, evenly along the route`);
   else if (mk.top) L.push('Two mazes, entry and exit of each at the rim');
   else if (isBody(p.shape)) L.push(p.shape === 'moon' ? 'Lunar north toward +Y; near side faces +Z' : 'North toward +Z; the rim plane is the equator', p.texture === 'imagined' && p.shape !== 'pluto' ? 'Imagined craters and plains' : (p.texture === 'real' ? 'Real heights' : 'Made by rules'), `Relief ${p.wrinkle} mm fired` + (p.texture === 'real' ? ` (heights: ${{ moon: 'LRO/LROC GLD100', mercury: 'MESSENGER', venus: 'Magellan', earth: 'NOAA ETOPO5', mars: 'MOLA' }[p.shape]})` : ''));
   else L.push(`Tip (尖) toward +Y, seam in the XY plane`, `Wrinkle depth ${p.wrinkle} mm fired`);

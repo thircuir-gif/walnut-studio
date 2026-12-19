@@ -19,7 +19,7 @@ A generator for porcelain walnuts, mazes, the moon and the planets: round maze b
 - **Spare and natches.** A tapered pour funnel on the rim, placed where one piece pulls straight out; two off-centre natch spots per parting face, plus a printable natch knob.
 - **One-button HD build.** In the browser, no install: a smooth print master, every face checked for draft and every pull path tested, the mold kit and a guide sheet, in one zip.
 - **Quiet interface.** Walnuts / Planets / Maze tabs; typewriter type; light or dark; Atelier (rim, body, size, mold) always open.
-- **Start and end basins.** Every maze starts and ends in a flat round basin at the floor of the grooves, well away from the rim, sized separately (2–8 mm fired) and always clean for decoration.
+- **Start and end basins.** Every maze starts and ends in a flat round basin at the floor of the grooves, well away from the rim, sized separately (2–8 mm fired) and always clean for decoration. Up to 12 more stop discs can sit evenly along the route, for telling a story on the way.
 - **English / 中文.** A switch under the title; the choice is remembered. The HD kit's README comes in both languages.
 - **Shows the solution.** The solution corridor can be painted in cobalt, with an animated trail running from the entry to the exit.
 
@@ -112,6 +112,6 @@ The tool runs from the repository root. In **Settings → Pages**, set *Build an
 
 - **月球与行星：** 月球、水星、金星、地球、火星使用真实高程数据；木星、土星、天王星、海王星和冥王星按规则生成；土星的边化作土星环。
 
-- **起点与终点：** 迷宫的起点和终点是与沟槽同深的平底圆池，远离边，大小可分别调整，池底始终干净，便于装饰。
+- **起点与终点：** 迷宫的起点和终点是与沟槽同深的平底圆池，远离边，大小可分别调整，池底始终干净，便于装饰。路线上还可以均匀加入最多 12 个途中圆池，用来讲故事。
 
 在线使用：https://thircuir-gif.github.io/walnut-studio/
