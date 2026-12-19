@@ -35,6 +35,7 @@ const PRESETS = [
   ['Tiger plump', { style: 'organic', spacing: 3.2, width: 0.5, depth: 1.5, wobble: 0.25, roundness: 0.95, lopsided: 1.1, tilt: 0.2 }],
   ['Fine and tight', { style: 'organic', spacing: 1.9, width: 0.44, depth: 0.8, wobble: 0.1 }],
   ['Two mazes, no rim', { route: 'two', rim: false }],
+  ['八卦 oracle', { route: 'oracle', fired: 42, style: 'organic', spacing: 2.4, startSize: 4, stopSize: 3, endSize: 4 }],
 ];
 // height maps for the moon and rocky planets live beside the page in maps/<body>.png, loaded when first needed
 const MAPS = {};
@@ -65,6 +66,7 @@ const syncOut = () => { NUM.forEach(k => $('o_' + k).textContent = tr(fmt[k](+$(
   for (const o of $('texture').options) o.hidden = o.disabled = !allowed.includes(o.value);
   if ($('texture').selectedOptions[0]?.disabled) $('texture').value = allowed[0];
   const tx = $('texture').value, nat = tx !== 'maze'; $('fsWrinkle').hidden = !nat; $('fsMaze').hidden = nat; $('routeL').hidden = nat;
+  const orc = $('route').value === 'oracle'; $('stopsRow').hidden = orc; $('endSizeL').textContent = tr(orc ? 'Trigram discs, fired' : 'End disc, fired');
   $('fsBody').hidden = moon; $('moonNote').hidden = !moon; if (moon) $('moonNote').textContent = tr(BODY_INFO[sh].src);
   $('wrLegend').textContent = tr(moon ? 'Relief' : 'Wrinkles'); $('wrLab').textContent = tr(moon ? 'Relief depth, fired' : 'Wrinkle depth, fired');
   $('fsLab').textContent = tr(moon ? 'Crater spacing' : 'Wrinkle size'); $('foldSize').closest('.row').hidden = moon && tx !== 'imagined' || sh === 'pluto';
@@ -353,6 +355,8 @@ function guideImages(H) {
     `Min. draft ${st.minDraft.toFixed(1)}°, ${isBody(p.shape) ? "relief" : p.texture === "natural" ? "wrinkle" : "groove"} depth kept ${Math.round(st.kept * 100)}%`,
     `${(st.triangles / 1e6).toFixed(2)}M triangles; ${st.blocked} of ${(st.tested / 1e6).toFixed(2)}M pull paths blocked`, ''];
   if (mk.entry) L.push(`Start disc Ø ${p.startSize} mm (top) at ${az(mk.entry)}`, `Tunnel under the rim at ${az(mk.tunnel)}`, '   carve by hand at leather-hard', `End disc Ø ${p.endSize} mm (bottom) at ${az(mk.exit)}`);
+  if (mk.oracle) { const dz = v => v[2] > 0 ? 'top' : 'bottom', nm = k => mk.oracle.filter(d => d.kind === k);
+    L.push(`八卦 oracle: start 太极 Ø ${p.startSize} mm (${dz(nm('start')[0].dir)}, ${az(nm('start')[0].dir)})`, `Stops Ø ${p.stopSize} mm: ` + nm('stop').map(d => `${d.name} ${az(d.dir)}`).join(', '), `Trigrams Ø ${p.endSize} mm (bottom), Fu Xi circle:`, '   ' + nm('end').slice(0, 4).map(d => `${d.name} ${az(d.dir)}`).join(', '), '   ' + nm('end').slice(4).map(d => `${d.name} ${az(d.dir)}`).join(', '), `Two tunnels under the rim at ${az(mk.tunnels[0])} (阳) and ${az(mk.tunnels[1])} (阴)`, '   carve both by hand at leather-hard'); }
   if (mk.stops?.length) L.push(`Stops: ${mk.stops.length} discs Ø ${p.stopSize} mm, evenly along the route`);
   else if (mk.top) L.push('Two mazes, entry and exit of each at the rim');
   else if (isBody(p.shape)) L.push(p.shape === 'moon' ? 'Lunar north toward +Y; near side faces +Z' : 'North toward +Z; the rim plane is the equator', p.texture === 'imagined' && p.shape !== 'pluto' ? 'Imagined craters and plains' : (p.texture === 'real' ? 'Real heights' : 'Made by rules'), `Relief ${p.wrinkle} mm fired` + (p.texture === 'real' ? ` (heights: ${{ moon: 'LRO/LROC GLD100', mercury: 'MESSENGER', venus: 'Magellan', earth: 'NOAA ETOPO5', mars: 'MOLA' }[p.shape]})` : ''));

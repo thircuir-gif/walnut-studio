@@ -48,7 +48,7 @@ const ZH = {
   '土星 Saturn': '土星', '木星 Jupiter': '木星',
   'Form': '造型', 'New variation': '换一个',
   'Planets': '行星', 'Category': '类别',
-  'Stops on the route': '途中圆池数量', 'Stop disc, fired': '途中圆池（烧成后）', 'stops fit': '个圆池放得下', 'stops on the route': '途中圆池', 'none': '无',
+  'Trigram discs, fired': '八卦圆池（烧成后）', '八卦 oracle: one start, eight trigram endings': '八卦卦象：一个起点，八个卦象终点', '八卦 oracle': '八卦卦象',   'Stops on the route': '途中圆池数量', 'Stop disc, fired': '途中圆池（烧成后）', 'stops fit': '个圆池放得下', 'stops on the route': '途中圆池', 'none': '无',
   'Start disc, fired': '起点圆池（烧成后）', 'End disc, fired': '终点圆池（烧成后）',
   'Light': '浅色', 'Dark': '深色', 'Switch to light': '切换到浅色', 'Switch to dark': '切换到深色',
   // stats and messages

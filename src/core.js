@@ -307,7 +307,20 @@ async function generate(opts, onProgress = () => {}) {
     const pick = (L, far) => { if (far == null) return L[Math.floor(rnd() * L.length)];
       const sc = L.map(i => [C[i][0] * C[far][0] + C[i][1] * C[far][1] + C[i][2] * C[far][2], i]).sort((a, b) => a[0] - b[0]); return sc[Math.floor(rnd() * Math.max(1, sc.length / 6))][1]; };
     const rS = (o.startSize ?? 4) / S / 2, rE = (o.endSize ?? 4) / S / 2;
-    if (o.route === 'tunnel') { discs.push({ node: pick(hi(true)), r: rS, kind: 'start' }, { node: pick(hi(false)), r: rE, kind: 'end' }); }
+    if (o.route === 'oracle') {
+      // 太极 → 两仪 → 四象 → 八卦: start near the top pole, yin and yang on the top half, the four images and the
+      // eight trigrams on the bottom half, the trigrams in the Fu Xi circle (乾 opposite 坤, 离 opposite 坎)
+      const th0 = -Math.PI / 2, rP = (o.stopSize ?? 3) / S / 2, used = new Set();
+      const near = (az, z, half) => { const t = [Math.sqrt(1 - z * z) * Math.cos(az), Math.sqrt(1 - z * z) * Math.sin(az), z]; let b = -1, bd = -2;
+        for (let i = 0; i < nLat; i++) if (ok[i] && top[i] === half && !used.has(i)) { const d = C[i][0] * t[0] + C[i][1] * t[1] + C[i][2] * t[2]; if (d > bd) { bd = d; b = i; } }
+        used.add(b); return b; };
+      const deg = a => th0 + a * Math.PI / 180;
+      discs.push({ node: near(deg(160), 0.86, true), r: rS, kind: 'start', name: '太极', key: 'taiji' });
+      discs.push({ node: near(deg(67.5), 0.42, true), r: rP, kind: 'stop', name: '阳', key: 'yang' }, { node: near(deg(247.5), 0.42, true), r: rP, kind: 'stop', name: '阴', key: 'yin' });
+      for (const [a, nm, k] of [[22.5, '太阳', 'taiyang'], [112.5, '少阴', 'shaoyin'], [292.5, '少阳', 'shaoyang'], [202.5, '太阴', 'taiyin']]) discs.push({ node: near(deg(a), -0.4, false), r: rP, kind: 'stop', name: nm, key: k });
+      for (const [a, nm, k] of [[0, '乾', 'qian'], [45, '兑', 'dui'], [90, '离', 'li'], [135, '震', 'zhen'], [315, '巽', 'xun'], [270, '坎', 'kan'], [225, '艮', 'gen'], [180, '坤', 'kun']]) discs.push({ node: near(deg(a), -0.8, false), r: rE, kind: 'end', name: nm, key: k });
+    }
+    else if (o.route === 'tunnel') { discs.push({ node: pick(hi(true)), r: rS, kind: 'start' }, { node: pick(hi(false)), r: rE, kind: 'end' }); }
     else for (const half of [true, false]) { const a = pick(hi(half)); discs.push({ node: a, r: rS, kind: 'start' }, { node: pick(hi(half).filter(i => i !== a), a), r: rE, kind: 'end' }); }
     for (const d of discs) for (let i = 0; i < nLat; i++) if (i !== d.node && Math.hypot(C[i][0] - C[d.node][0], C[i][1] - C[d.node][1], C[i][2] - C[d.node][2]) * R0 < d.r + 0.55 * o.spacing) ok[i] = false;
     for (const d of discs) ok[d.node] = true;
@@ -318,7 +331,7 @@ async function generate(opts, onProgress = () => {}) {
   for (const d of discs) {   // the path leaves each disc toward the nearest open cells
     const c = d.node, near = [];
     for (let i = 0; i < nLat; i++) if (i !== c && ok[i] && top[i] === top[c] && !nbr[c].includes(i)) { const dd = Math.hypot(C[i][0] - C[c][0], C[i][1] - C[c][1], C[i][2] - C[c][2]) * R0; if (dd < d.r + 1.7 * o.spacing) near.push([dd, i]); }
-    near.sort((p, q) => p[0] - q[0]).slice(0, Math.max(0, 2 - nbr[c].length)).forEach(([, i]) => link(c, i));
+    near.sort((p, q) => p[0] - q[0]).slice(0, Math.max(0, (o.route === 'oracle' ? 5 : 2) - nbr[c].length)).forEach(([, i]) => link(c, i));
   }
   for (const half of [true, false]) {
     const R = ringIdx[half];
@@ -336,9 +349,48 @@ async function generate(opts, onProgress = () => {}) {
   const azOf = c => Math.atan2(c[1], c[0]);
   const rt = ring(true), rb = ring(false);
   const footAt = (az, sgn, extra) => { const zz = Math.sin((sgn * (rimEdge + 0.15 + extra)) / R0), r = Math.sqrt(1 - zz * zz); return [r * Math.cos(az), r * Math.sin(az), zz]; };
-  let edges = [], stubs = [], marks = {}, solSeqs = [];
+  let edges = [], stubs = [], marks = {}, solSeqs = [], oracleFailed = false;
   const pickFar = (list, d) => list.filter(c => d.has(c)).reduce((b, c) => (d.get(c) > d.get(b) ? c : b), list.find(c => d.has(c)));
-  if (o.route === 'tunnel') {
+  if (o.route === 'oracle' && discs.length === 15) {
+    const D = Object.fromEntries(discs.map(d => [d.key, d.node])), discSet = new Set(discs.map(d => d.node));
+    const azT = th => rt.reduce((b, c) => (Math.cos(azOf(C[c]) - th) > Math.cos(azOf(C[b]) - th) ? c : b), rt[0]);
+    const azB = th => rb.reduce((b, c) => (Math.cos(azOf(C[c]) - th) > Math.cos(azOf(C[b]) - th) ? c : b), rb[0]);
+    const thY = -Math.PI / 2 + 67.5 * Math.PI / 180, thN = thY + Math.PI;
+    const TY = azT(thY), TN = azT(thN), BY = azB(thY), BN = azB(thN);
+    const legsDef = [['taiji', 'yang'], ['taiji', 'yin'], ['yang', TY], ['yin', TN], [BY, 'taiyang'], [BY, 'shaoyin'], [BN, 'shaoyang'], [BN, 'taiyin'],
+      ['taiyang', 'qian'], ['taiyang', 'dui'], ['shaoyin', 'li'], ['shaoyin', 'zhen'], ['shaoyang', 'xun'], ['shaoyang', 'kan'], ['taiyin', 'gen'], ['taiyin', 'kun']];
+    const nd = k => typeof k === 'number' ? k : D[k];
+    let legs = null;
+    for (let attempt = 0; attempt < 24 && !legs; attempt++) {
+      const wt = new Map(), w = (a, b) => { const k = a < b ? a * 65536 + b : b * 65536 + a; if (!wt.has(k)) wt.set(k, 1 + 5 * rnd() ** 2); return wt.get(k); };
+      const busy = new Set([TY, TN, BY, BN]), out = [];
+      for (const [ka, kb] of legsDef) {
+        const a = nd(ka), b = nd(kb), dist = new Map([[a, 0]]), prev = new Map(), done = new Set(); let found = false;
+        const pq = [[0, a]];
+        while (pq.length) { let bi = 0; for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[bi][0]) bi = i; const [du, u] = pq.splice(bi, 1)[0];
+          if (done.has(u)) continue; done.add(u); if (u === b) { found = true; break; }
+          for (const v of nbr[u]) { if (v !== b && (busy.has(v) || discSet.has(v))) continue; const dv = du + w(u, v); if (dv < (dist.get(v) ?? 1e9)) { dist.set(v, dv); prev.set(v, u); pq.push([dv, v]); } } }
+        if (!found) break;
+        const path = [b]; while (path[path.length - 1] !== a) path.push(prev.get(path[path.length - 1])); path.reverse();
+        for (const v of path) if (!discSet.has(v)) busy.add(v);
+        out.push(path);
+      }
+      if (out.length === legsDef.length) legs = out;
+    }
+    if (legs) {
+      const inTree = new Set(); for (const L of legs) for (let i = 0; i < L.length; i++) { inTree.add(L[i]); if (i) edges.push([L[i - 1], L[i]]); }
+      // the rest of the maze grows as dead ends off the roads, never off a disc
+      const roots = [...inTree].filter(v => !discSet.has(v)); for (let i = roots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [roots[i], roots[j]] = [roots[j], roots[i]]; }
+      for (const r0 of roots) { const stack = [r0]; while (stack.length) { const u = stack[stack.length - 1]; const nx = nbr[u].filter(v => !inTree.has(v) && !discSet.has(v)); if (!nx.length) { stack.pop(); continue; } const v = nx[Math.floor(rnd() * nx.length)]; inTree.add(v); edges.push([u, v]); stack.push(v); } }
+      const reach = o.rim ? PR : -rimEdge - 0.15;
+      stubs.push([TY, footAt(azOf(C[TY]), 1, reach), 1], [BY, footAt(azOf(C[TY]), -1, reach), 1], [TN, footAt(azOf(C[TN]), 1, reach), 1], [BN, footAt(azOf(C[TN]), -1, reach), 1]);
+      const L = legs;
+      solSeqs = [L[0], L[1], [...L[2], footAt(azOf(C[TY]), 1, reach), 'under', footAt(azOf(C[TY]), -1, reach), BY], [...L[3], footAt(azOf(C[TN]), 1, reach), 'under', footAt(azOf(C[TN]), -1, reach), BN], ...L.slice(4)];
+      marks = { oracle: discs.map(d => ({ name: d.name, key: d.key, kind: d.kind, dir: C[d.node] })), tunnels: [footAt(azOf(C[TY]), 1, 0), footAt(azOf(C[TN]), 1, 0)], steps: L.reduce((t, q) => t + q.length - 1, 0) };
+    } else { o.route = 'tunnel'; discs.splice(1, 13); oracleFailed = true; }
+  }
+  if (o.route === 'oracle') {}
+  else if (o.route === 'tunnel') {
     const entry = discs.length ? discs[0].node : rt[Math.floor(rnd() * rt.length)]; const T = dfs(entry); const dT = treeDist(T.edges, entry);
     const tunT = pickFar(rt, dT);
     const azT = azOf(C[tunT]); const tunB = rb.reduce((b, c) => (Math.abs(Math.sin((azOf(C[c]) - azT) / 2)) < Math.abs(Math.sin((azOf(C[b]) - azT) / 2)) ? c : b), rb[0]);
@@ -362,7 +414,7 @@ async function generate(opts, onProgress = () => {}) {
   }
   // stops: extra discs on the solution path, at even steps between start and end, for telling a story along the way
   const nStops = Math.max(0, Math.min(12, Math.round(o.stops || 0)));
-  if (nStops && discs.length) {
+  if (nStops && discs.length && o.route !== 'oracle') {
     const rStop = (o.stopSize ?? 3) / S / 2, latMin = ringZ + 2 * PR + 0.45;
     const route = []; solSeqs.forEach((q, k) => q.forEach(v => { if (typeof v === 'number' && v < nLat) route.push([v, k]); }));
     const posOf = new Map(); route.forEach(([v], i) => { if (!posOf.has(v)) posOf.set(v, i); });
@@ -688,7 +740,7 @@ async function generate(opts, onProgress = () => {}) {
   const solution = solPaths.map(p => { const a = new Float32Array(p.pts.length * 3);
     let r0 = 0; p.pts.forEach((v, i) => { const r = p.under[i] ? r0 : radAt(v); r0 = r; const rr = (r + 0.25) * ks; a[i * 3] = v[0] * rr; a[i * 3 + 1] = v[1] * rr; a[i * 3 + 2] = v[2] * rr; }); return a; });
   let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = Math.abs(grooveS[i]); kept += g * scale[i]; wsum += g; }
-  const stats = { stops: discs.filter(d => d.kind === 'stop').length, stopsAsked: Math.max(0, Math.min(12, Math.round(o.stops || 0))), fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
+  const stats = { oracle: o.route === 'oracle', oracleFailed, stops: discs.filter(d => d.kind === 'stop').length, stopsAsked: Math.max(0, Math.min(12, Math.round(o.stops || 0))), fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
     print: ext.map(e => e * ks), fired: ext.map(e => e * ks * S), cells: C.length, marks, faces: nf };
   // design file for the production script
   const grid = []; for (let la = -90; la <= 90; la += 2) for (let lo = -180; lo < 180; lo += 2) { const a = la * Math.PI / 180, b = lo * Math.PI / 180; grid.push(+bodyAt(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)).toFixed(4)); }

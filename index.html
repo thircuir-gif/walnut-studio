@@ -214,8 +214,8 @@ code{font-size:12px}
     <div class="row"><label for="depth">Groove depth, fired</label><output id="o_depth"></output><input type="range" id="depth" min="0.4" max="2.2" step="0.05" value="1.1"></div>
     <div class="row"><label for="wobble">Hand-drawn waver</label><output id="o_wobble"></output><input type="range" id="wobble" min="0" max="0.45" step="0.01" value="0.15"></div>
     <div class="row"><label for="startSize">Start disc, fired</label><output id="o_startSize"></output><input type="range" id="startSize" min="2" max="8" step="0.5" value="4"></div>
-    <div class="row"><label for="endSize">End disc, fired</label><output id="o_endSize"></output><input type="range" id="endSize" min="2" max="8" step="0.5" value="4"></div>
-    <div class="row"><label for="stops">Stops on the route</label><output id="o_stops"></output><input type="range" id="stops" min="0" max="12" step="1" value="0"></div>
+    <div class="row"><label for="endSize" id="endSizeL">End disc, fired</label><output id="o_endSize"></output><input type="range" id="endSize" min="2" max="8" step="0.5" value="4"></div>
+    <div class="row" id="stopsRow"><label for="stops">Stops on the route</label><output id="o_stops"></output><input type="range" id="stops" min="0" max="12" step="1" value="0"></div>
     <div class="row"><label for="stopSize">Stop disc, fired</label><output id="o_stopSize"></output><input type="range" id="stopSize" min="2" max="8" step="0.5" value="3"></div>
   </fieldset>
 
@@ -229,7 +229,7 @@ code{font-size:12px}
     <div class="row"><label for="rimHeight">Rim height, fired</label><output id="o_rimHeight"></output><input type="range" id="rimHeight" min="0" max="2" step="0.05" value="0.8"></div>
     <div class="row flatRow"><label for="bead">Frame bead, fired</label><output id="o_bead"></output><input type="range" id="bead" min="0" max="0.5" step="0.01" value="0.15"></div>
     <div class="row flatRow"><label for="shoulder">Curve into the band, fired</label><output id="o_shoulder"></output><input type="range" id="shoulder" min="0" max="5" step="0.1" value="2.5"></div>
-    <label id="routeL">Route<select id="route"><option value="tunnel">One route: entry on top, under the rim, exit below</option><option value="two">Two mazes: one per half</option></select></label>
+    <label id="routeL">Route<select id="route"><option value="tunnel">One route: entry on top, under the rim, exit below</option><option value="two">Two mazes: one per half</option><option value="oracle">八卦 oracle: one start, eight trigram endings</option></select></label>
   </fieldset>
 
   <fieldset id="fsBody"><legend>Walnut body</legend>
