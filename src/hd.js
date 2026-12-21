@@ -164,9 +164,18 @@ async function build(params, onProgress = () => {}, signal) {
   const lim = Math.sin((params.draft || 3) * Math.PI / 180);
   let N, labS, minD = 1, ray = { blocked: 0, tested: 0 }, round = 0, nbadS = 0, isl = { regions: 0 };
   const pd = (f, k) => N[f * 3] * PULL[k][0] + N[f * 3 + 1] * PULL[k][1] + N[f * 3 + 2] * PULL[k][2];
+  // smooth finish on the fine master too: erode then blur the softening over the same radius, never above it
+  let eS = 0; for (let f = 0; f < Math.min(nsf, 4000); f++) { const a = SF[f * 3], b = SF[f * 3 + 1]; eS += Math.hypot(SB.P[a * 3] - SB.P[b * 3], SB.P[a * 3 + 1] - SB.P[b * 3 + 1], SB.P[a * 3 + 2] - SB.P[b * 3 + 2]); } eS /= Math.min(nsf, 4000);
+  const finR = Math.max(0, Math.min(24, Math.round((params.finish ?? 2) * 0.5 / Math.max(eS, 1e-3)))), scF = new Float32Array(nvs);
+  const finishS = () => { scF.set(sc); if (!finR || sc.every(v => v >= 0.999)) return;
+    let a = Float32Array.from(sc), b = new Float32Array(nvs);
+    for (let t = 0; t < finR; t++) { for (let v = 0; v < nvs; v++) { let m = a[v]; for (let j = deg[v]; j < deg[v + 1]; j++) m = Math.min(m, a[vin[j]]); b[v] = m; } [a, b] = [b, a]; }
+    for (let t = 0; t < finR; t++) { for (let v = 0; v < nvs; v++) { let s = 0; for (let j = deg[v]; j < deg[v + 1]; j++) s += a[vin[j]]; b[v] = 0.5 * a[v] + 0.5 * s / (deg[v + 1] - deg[v]); } [a, b] = [b, a]; }
+    for (let v = 0; v < nvs; v++) scF[v] = Math.min(a[v], sc[v]); };
   for (round = 0; round < 14; round++) {
     for (const L of basinS) { let mn = 1; for (const v of L) mn = Math.min(mn, sc[v]); for (const v of L) sc[v] = mn; }   // basins stay one even depth
-    for (let i = 0; i < nvs * 3; i++) SP[i] = SB.P[i] + sc[(i / 3) | 0] * SG.P[i];
+    finishS(); for (const L of basinS) { let mn = 1; for (const v of L) mn = Math.min(mn, scF[v]); for (const v of L) scF[v] = mn; }
+    for (let i = 0; i < nvs * 3; i++) SP[i] = SB.P[i] + scF[(i / 3) | 0] * SG.P[i];
     N = faceNormals(SP, SF); labS = new Uint8Array(nsf); for (let f = 0; f < nsf; f++) labS[f] = labC[f >> 2];
     for (let pass = 0; pass < 10; pass++) { let ch = 0;       // a face on a parting line may join the piece next to it
       for (let f = 0; f < nsf; f++) { if (pd(f, labS[f]) >= lim) continue; let best = -1, bv = lim;
@@ -196,7 +205,7 @@ async function build(params, onProgress = () => {}, signal) {
   const ext = mx.map((m, k) => m - mn[k]), shrinkF = 1 - (params.shrink || 0) / 100;
   // 4. verification numbers (from the last round)
   const minDraft = Math.asin(Math.max(-1, Math.min(1, minD))) * 180 / Math.PI;
-  let gk = 0, gw = 0; for (let v = 0; v < nvs; v++) { const g = Math.hypot(SG.P[v * 3], SG.P[v * 3 + 1], SG.P[v * 3 + 2]); gk += g * sc[v]; gw += g; }
+  let gk = 0, gw = 0; for (let v = 0; v < nvs; v++) { const g = Math.hypot(SG.P[v * 3], SG.P[v * 3 + 1], SG.P[v * 3 + 2]); gk += g * scF[v]; gw += g; }
   const stats = { minDraft, piecesOk: isl.regions === NP, blocked: ray.blocked, tested: ray.tested, triangles: nsf, print: ext, fired: ext.map(e => e * shrinkF),
     kept: r.stats.reliefKept * (gw ? gk / gw : 1), safe: nbadS === 0 && isl.regions === NP, rounds: round + 1 };
   const S = { P: SP, F: SF };

@@ -33,7 +33,7 @@ const DEFAULTS = {
   route: 'tunnel',                                 // 'tunnel' | 'two'
   parts: 6, draft: 3.0, res: 110,
   shape: 'round',                                  // 'round' | 'lion' | 'tiger' | 'hat' | 'heart' | 'lantern'
-  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false, startSize: 4, endSize: 4, stops: 0, stopSize: 3, oracleLayout: 'fuxi', roadStops: 0, oracleLinks: 'none',          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
+  texture: 'maze', wrinkle: 2.5, foldSize: 1, twin: 0, similar: 0.35, mirror: false, startSize: 4, endSize: 4, stops: 0, stopSize: 3, oracleLayout: 'fuxi', roadStops: 0, oracleLinks: 'none', finish: 2,          // texture 'maze' | 'natural'; wrinkle depth mm fired; twin 0/1 = walnut A/B of a pair
 };
 // lunar height map (8-bit equirectangular, centred on 180° longitude), set once by the page
 // Solar system bodies. pole: which axis is north ('y' = the walnut's tip axis; 'z' = the seam is the equator,
@@ -684,9 +684,22 @@ async function generate(opts, onProgress = () => {}) {
   const basinV = discs.length && !natural && !moonSurf ? discs.map(d => { const c = C[d.node], L = [];
     for (let i = 0; i < nv; i++) { const dot = W[i * 3] * c[0] + W[i * 3 + 1] * c[1] + W[i * 3 + 2] * c[2]; if (dot > 0.5 && Math.acos(Math.min(1, dot)) * R0 <= d.r + PR) L.push(i); }
     return L; }) : [];
-  const evenBasins = () => { for (const L of basinV) { let m = 1; for (const i of L) m = Math.min(m, scale[i]); for (const i of L) scale[i] = m; } };
-  const build = () => { evenBasins();
-    for (let i = 0; i < nv; i++) { const r = body[i] + band[i] + scale[i] * grooveS[i]; Vp[i * 3] = W[i * 3] * r; Vp[i * 3 + 1] = W[i * 3 + 1] * r; Vp[i * 3 + 2] = W[i * 3 + 2] * r; }
+  const evenBasins = (sa = scale) => { for (const L of basinV) { let m = 1; for (const i of L) m = Math.min(m, sa[i]); for (const i of L) sa[i] = m; } };
+  // smooth finish: wherever the relief had to be lowered, lower it over a soft, wide patch instead of vertex by vertex.
+  // erode then blur over the same radius, so the finished field never rises above the softened one (it only lowers relief)
+  let eLen = 0; for (let f = 0; f < Math.min(nf, 4000); f++) { const a = F[f * 3], b = F[f * 3 + 1]; eLen += Math.hypot(W[a * 3] - W[b * 3], W[a * 3 + 1] - W[b * 3 + 1], W[a * 3 + 2] - W[b * 3 + 2]) * R0; } eLen /= Math.min(nf, 4000);
+  const finRings = Math.max(0, Math.round((o.finish ?? 2) * 0.5 / Math.max(eLen, 1e-3)));
+  let sF = scale;
+  const finish = () => {
+    if (!finRings) { sF = scale; return; }
+    let low = false; for (let i = 0; i < nv && !low; i++) if (scale[i] < 0.999) low = true;
+    if (!low) { sF = scale; return; }
+    let a = Float64Array.from(scale);
+    for (let t = 0; t < finRings; t++) { const b = new Float64Array(nv); for (let i = 0; i < nv; i++) { let m = a[i]; for (let k = VA.ptr[i]; k < VA.ptr[i + 1]; k++) m = Math.min(m, a[VA.ind[k]]); b[i] = m; } a = b; }
+    a = vsmooth(a, finRings); for (let i = 0; i < nv; i++) a[i] = Math.min(a[i], scale[i]);
+    evenBasins(a); sF = a; };
+  const build = () => { evenBasins(); finish();
+    for (let i = 0; i < nv; i++) { const r = body[i] + band[i] + sF[i] * grooveS[i]; Vp[i * 3] = W[i * 3] * r; Vp[i * 3 + 1] = W[i * 3 + 1] * r; Vp[i * 3 + 2] = W[i * 3 + 2] * r; }
     for (let f = 0; f < nf; f++) {
       const a = F[f * 3] * 3, b = F[f * 3 + 1] * 3, c = F[f * 3 + 2] * 3;
       const ux = Vp[b] - Vp[a], uy = Vp[b + 1] - Vp[a + 1], uz = Vp[b + 2] - Vp[a + 2], vx = Vp[c] - Vp[a], vy = Vp[c + 1] - Vp[a + 1], vz = Vp[c + 2] - Vp[a + 2];
@@ -788,7 +801,7 @@ async function generate(opts, onProgress = () => {}) {
     return Math.hypot(Vp[bi * 3], Vp[bi * 3 + 1], Vp[bi * 3 + 2]); };
   const solution = solPaths.map(p => { const a = new Float32Array(p.pts.length * 3);
     let r0 = 0; p.pts.forEach((v, i) => { const r = p.under[i] ? r0 : radAt(v); r0 = r; const rr = (r + 0.25) * ks; a[i * 3] = v[0] * rr; a[i * 3 + 1] = v[1] * rr; a[i * 3 + 2] = v[2] * rr; }); return a; });
-  let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = Math.abs(grooveS[i]); kept += g * scale[i]; wsum += g; }
+  let kept = 0, wsum = 0; for (let i = 0; i < nv; i++) { const g = Math.abs(grooveS[i]); kept += g * sF[i]; wsum += g; }
   const stats = { oracle: o.route === 'oracle', oracleFailed, links: linksMade, linksAsked, roadStops: discs.filter(d => d.kind === 'way').length, stops: discs.filter(d => d.kind === 'stop').length, stopsAsked: Math.max(0, Math.min(12, Math.round(o.stops || 0))), fast: !!o.fast, reliefKept: wsum > 0 ? kept / wsum : 1, minDraft: Math.asin(Math.max(-1, Math.min(1, minDraft))) * 180 / Math.PI, badFaces: nbad, blocked, iterations: it,
     print: ext.map(e => e * ks), fired: ext.map(e => e * ks * S), cells: C.length, marks, faces: nf };
   // design file for the production script
@@ -797,7 +810,7 @@ async function generate(opts, onProgress = () => {}) {
     rim: { half: rimHalf, height: rimH, crease, style: flatRim ? 'flat' : 'round', flatHalf: flatRim ? o.rimWidth / S / 2 : null, bead: flatRim ? o.bead / S : null, shoulder: flatRim ? o.shoulder / S : null }, roof: roofA, body: { lat0: -90, lon0: -180, step: 2, nlat: 91, nlon: 180, r: grid }, pulls: PULL, marks };
   let hd = null;
   if (wantHd) { const base = new Float32Array(nv * 3), grv = new Float32Array(nv * 3);
-    for (let i = 0; i < nv; i++) { const rb = (body[i] + band[i]) * ks, rg = scale[i] * grooveS[i] * ks;
+    for (let i = 0; i < nv; i++) { const rb = (body[i] + band[i]) * ks, rg = sF[i] * grooveS[i] * ks;
       for (let k = 0; k < 3; k++) { base[i * 3 + k] = W[i * 3 + k] * rb; grv[i * 3 + k] = W[i * 3 + k] * rg; } }
     hd = { base, grv, basins: discs.length && !natural && !moonSurf ? discs.map(d => ({ dir: C[d.node], r: (d.r + PR) / R0 })) : [] }; }
   // paint chips: which disc floor each vertex belongs to (-1 none)

@@ -18,6 +18,7 @@ A generator for porcelain walnuts, mazes, the moon and the planets: round maze b
 - **Matched pairs (对).** Mirror twins, or the same shape with their own wrinkles and a "How alike" slider from near-identical to the same family. Built and saved together.
 - **Spare and natches.** A tapered pour funnel on the rim, placed where one piece pulls straight out; two off-centre natch spots per parting face, plus a printable natch knob.
 - **One-button HD build.** In the browser, no install: a smooth print master, every face checked for draft and every pull path tested, the mold kit and a guide sheet, in one zip.
+- **Smooth finish.** Where the relief has to be lowered for the mold, it is lowered over a soft, wide patch, so no jagged or hairy bits are left on the walls. A slider in the Atelier sets how wide (off to softest); every setting is re-checked for draft and pull paths.
 - **Quiet interface.** Walnuts / Planets / Maze tabs; typewriter type; light or dark; Atelier (rim, body, size, mold) always open.
 - **Start and end basins.** Every maze starts and ends in a flat round basin at the floor of the grooves, well away from the rim, sized separately (2–8 mm fired) and always clean for decoration. Up to 12 more stop discs can sit evenly along the route, for telling a story on the way.
 - **八卦 oracle.** A route mode for divination: one start (太极) splits into yin and yang, then the Four Images, then eight trigram endings laid out in the Fu Xi circle on the lower half. Fifteen clean discs to paint, two tunnels under the rim, and the rest of the maze grows as dead ends.
@@ -121,5 +122,7 @@ The tool runs from the repository root. In **Settings → Pages**, set *Build an
   - 四种布局：先天八卦（选择你的路）、后天八卦（按《说卦》顺序贯穿一年的一条路）、五行（土居中央）、九曲（一条路，九个驿站）。
   - 终点之间可加连线（环、中，或两者），每条路上可再加最多三个圆池。
   - 彩绘：“彩绘”视图按五行颜色显示每个圆池及其名称，指导图上有彩绘图例，HD 压缩包里附 painting_key.csv。
+
+- **表面顺滑：** 为了脱模而降低浮雕的地方，会在一片柔和宽阔的区域内降低，墙面上不再留下锯齿或毛刺。工作室里的滑块控制范围（关到最顺滑），每种设置都会重新检查拔模角和脱模路径。
 
 在线使用：https://thircuir-gif.github.io/walnut-studio/
