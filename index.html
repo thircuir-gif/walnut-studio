@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Walnut studio</title>
-<meta name="claude:search" content="A studio tool for porcelain walnuts and moons: maze balls, classic Chinese walnuts (lion head, tiger head, official's hat, heart, lantern) and the moon, shaped for 3D-printed masters and 6-piece plaster slip-casting molds with no undercuts. Live 3D preview, mold pieces, spare and natches, one-button HD print and mold kit. English and Chinese.">
+<meta name="claude:search" content="A studio tool for porcelain walnuts and moons: maze balls, twenty kinds of walnut (Chinese lion head, tiger head, prince's hat, conjoined twins, butternut and more), the moon, planets and invented worlds, shaped for 3D-printed masters and 6-piece plaster slip-casting molds with no undercuts. Mix forms, choose from ten surfaces, work by hand on one spot. Live 3D preview, mold pieces, spare and natches, one-button HD print and mold kit. English and Chinese.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@5.3.1/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/courier-prime@5.3.1/700.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.3.2/400.css">
@@ -59,6 +59,23 @@ button,select,input{font:inherit;color:inherit}
 .seg button{border:0;background:none;color:var(--mute);padding:6px 0;cursor:pointer;font-size:13px;border-bottom:1px solid transparent}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
+[hidden]{display:none!important}
+.views{display:grid;gap:2px;justify-items:end}
+@media(max-width:900px){.views{justify-items:start}}
+.seg{flex-wrap:wrap;gap:0 var(--s5)}
+.sl{display:grid;gap:var(--s3)}
+.toolset{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.toolset button,.touches button{border:1px solid var(--line-2);background:none;padding:5px 10px;font-size:13px;cursor:pointer;color:var(--mute);min-height:32px}
+.toolset button:hover,.touches button:hover{color:var(--ink);border-color:var(--mute)}
+.toolset button[aria-pressed=true],.touches button[aria-pressed=true]{color:var(--ink);border-color:var(--ink)}
+#handBox{display:grid;gap:var(--s3)}#handBox[hidden],.pair[hidden],details[hidden],button[hidden]{display:none}
+.touches{display:flex;flex-wrap:wrap;gap:6px}.touches:empty{display:none}
+.touches span{display:flex}.touches span button+button{border-left:0;padding:5px 8px}
+.link#formReset,.link#touchClear{justify-self:start}
+details.more>summary{cursor:pointer;color:var(--mute);font-size:13px;padding:4px 0}
+details.more>summary:hover{color:var(--ink)}
+details.more .sl{padding-top:var(--s3)}
+#vp.tool canvas{cursor:crosshair}
 .seg button:disabled{color:var(--faint);cursor:default}
 .prog{position:absolute;left:0;right:0;top:0;height:1px;opacity:0;transition:opacity .3s}
 .prog.on{opacity:1}
@@ -77,7 +94,8 @@ button,select,input{font:inherit;color:inherit}
  </div>
   <div class="hud">
     <div class="stats" id="stats"></div>
-    <div class="seg" role="group" aria-label="View"><button id="vPorc" aria-pressed="true">Porcelain</button><button id="vSol" aria-pressed="false">Solution</button><button id="vParts" aria-pressed="false">Mold pieces</button><button id="vPaint" aria-pressed="false" hidden>Painted</button></div>
+    <div class="views"><div class="seg clays" id="clays" role="group" aria-label="Clay"><button data-l="white" aria-pressed="true">White</button><button data-l="jade" aria-pressed="false">Jade</button><button data-l="nut" aria-pressed="false">Old walnut</button><button data-l="black" aria-pressed="false">Black</button></div>
+    <div class="seg" role="group" aria-label="View"><button id="vPorc" aria-pressed="true">Porcelain</button><button id="vSol" aria-pressed="false">Solution</button><button id="vParts" aria-pressed="false">Mold pieces</button><button id="vPaint" aria-pressed="false" hidden>Painted</button></div></div>
   </div>
 </section>
 <style>
@@ -128,6 +146,7 @@ select:disabled{color:var(--mute);background-image:none}
 .save .btn.hd:hover:not(:disabled){opacity:.88}
 .save .btn.hd:disabled{background:transparent;color:var(--faint);border-color:var(--line)}
 .save .files{display:flex;gap:var(--s4)}
+.mixrow{align-content:start}
 .pair:has(> #textureL[hidden]){grid-template-columns:1fr}
 .cats{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line);margin:-4px 0 0}
 .cats button{border:0;background:none;padding:10px 0 12px;font-size:15px;color:var(--mute);cursor:pointer;border-bottom:1px solid transparent;margin-bottom:-1px;text-align:left}
@@ -162,10 +181,11 @@ code{font-size:12px}
   </div>
   <div class="top">
     <button class="btn" id="newMaze">New variation</button>
-    <button class="btn" id="gen">Rebuild</button>
+    <button class="btn" id="invent">Invent one</button>
     <div class="links">
       <button class="link" id="undo" disabled title="Undo (Ctrl/Cmd+Z)">Undo</button>
       <button class="link" id="redo" disabled title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+      <button class="link" id="gen">Rebuild</button>
       <button class="link" id="libSave">Save to library</button>
     </div>
   </div>
@@ -179,7 +199,23 @@ code{font-size:12px}
         <option value="tiger">虎头 Tiger head</option>
         <option value="hat">官帽 Official's hat</option>
         <option value="heart">鸡心 Chicken heart</option>
-        <option value="lantern">灯笼 Lantern</option></optgroup>
+        <option value="lantern">灯笼 Lantern</option>
+        <option value="prince">公子帽 Prince's hat</option>
+        <option value="mute">闷尖 Hidden tip</option>
+        <option value="mill">磨盘 Millstone</option>
+        <option value="arhat">罗汉头 Arhat head</option>
+        <option value="buddha">佛肚 Buddha belly</option>
+        <option value="eagle">鹰嘴 Eagle beak</option>
+        <option value="three">三棱 Three-ridged</option>
+        <option value="four">四棱 Four-ridged</option>
+        <option value="twins">连体 Conjoined twins</option></optgroup>
+        <optgroup label="Walnuts of the world">
+        <option value="persian">薄皮核桃 Persian walnut</option>
+        <option value="black">黑核桃 Black walnut</option>
+        <option value="butter">灰核桃 Butternut</option>
+        <option value="manchu">核桃楸 Manchurian walnut</option>
+        <option value="heartnut">心形核桃 Heartnut</option>
+        <option value="peach">桃核 Peach stone</option></optgroup>
         <optgroup label="Maze">
         <option value="round" selected>Round maze ball</option></optgroup>
         <optgroup label="Moon and planets">
@@ -192,19 +228,90 @@ code{font-size:12px}
         <option value="saturn">土星 Saturn</option>
         <option value="uranus">天王星 Uranus</option>
         <option value="neptune">海王星 Neptune</option>
-        <option value="pluto">冥王星 Pluto</option></optgroup></select></label>
+        <option value="pluto">冥王星 Pluto</option></optgroup>
+        <optgroup label="Small worlds">
+        <option value="europa">木卫二 Europa</option>
+        <option value="io">木卫一 Io</option>
+        <option value="phobos">火卫一 Phobos</option>
+        <option value="unknown">未名星 Unknown world</option></optgroup></select></label>
       <label id="textureL">Surface<select id="texture"><option value="maze">Maze</option><option value="natural">Natural wrinkles</option><option value="real">Real heights (NASA)</option><option value="imagined">Imagined</option><option value="bands">Cloud bands</option></select></label>
     </div>
+    <div class="pair" id="mixBox">
+      <label>Mix with<select id="mixShape"><option value="none">Nothing</option>
+        <option value="lion">狮子头 Lion head</option>
+        <option value="tiger">虎头 Tiger head</option>
+        <option value="hat">官帽 Official's hat</option>
+        <option value="heart">鸡心 Chicken heart</option>
+        <option value="lantern">灯笼 Lantern</option>
+        <option value="prince">公子帽 Prince's hat</option>
+        <option value="mute">闷尖 Hidden tip</option>
+        <option value="mill">磨盘 Millstone</option>
+        <option value="arhat">罗汉头 Arhat head</option>
+        <option value="buddha">佛肚 Buddha belly</option>
+        <option value="eagle">鹰嘴 Eagle beak</option>
+        <option value="three">三棱 Three-ridged</option>
+        <option value="four">四棱 Four-ridged</option>
+        <option value="twins">连体 Conjoined twins</option>
+        <option value="persian">薄皮核桃 Persian walnut</option>
+        <option value="black">黑核桃 Black walnut</option>
+        <option value="butter">灰核桃 Butternut</option>
+        <option value="manchu">核桃楸 Manchurian walnut</option>
+        <option value="heartnut">心形核桃 Heartnut</option>
+        <option value="peach">桃核 Peach stone</option></select></label>
+      <div class="row mixrow"><label for="mix">How much</label><output id="o_mix"></output><input type="range" id="mix" min="0" max="1" step="0.02" value="0.5"></div>
+    </div>
+    <div class="row" id="varyRow"><label for="vary">Each seed varies the form</label><output id="o_vary"></output><input type="range" id="vary" min="0" max="1" step="0.05" value="0"></div>
     <label>Seed<input type="number" id="seed" min="1" max="999999" step="1" value="7"></label>
     <label class="chk"><input type="checkbox" id="pair">Matched pair (对): two walnuts</label>
     <label id="pairModeL">Pair<select id="pairMode"><option value="own">Same shape, their own wrinkles</option><option value="mirror">Mirror twins</option></select></label>
     <div class="row" id="similarRow"><label for="similar">How alike</label><output id="o_similar"></output><input type="range" id="similar" min="0" max="1" step="0.05" value="0.35"></div>
   </fieldset>
 
+  <details class="atelier" id="fsForm"><summary><span>Shape it further</span><small>Height, tip, belly, wings, lobes</small></summary><div class="inner"><div class="sl">
+    <div class="row"><label for="fTall">Height</label><output id="o_fTall"></output><input type="range" id="fTall" min="0.75" max="1.35" step="0.01" value="1"></div>
+    <div class="row"><label for="fWide">Width along the seam</label><output id="o_fWide"></output><input type="range" id="fWide" min="0.75" max="1.3" step="0.01" value="1"></div>
+    <div class="row"><label for="fThick">Thickness across the seam</label><output id="o_fThick"></output><input type="range" id="fThick" min="0.7" max="1.3" step="0.01" value="1"></div>
+    <div class="row"><label for="fSquare">Squareness</label><output id="o_fSquare"></output><input type="range" id="fSquare" min="-0.2" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="fTip">Tip</label><output id="o_fTip"></output><input type="range" id="fTip" min="-1" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="fHook">Bend of the tip</label><output id="o_fHook"></output><input type="range" id="fHook" min="-1" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="fBelly">Belly: high or low</label><output id="o_fBelly"></output><input type="range" id="fBelly" min="-1" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="fFlat">Hollow base</label><output id="o_fFlat"></output><input type="range" id="fFlat" min="0" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="fWing">Wings at the seam</label><output id="o_fWing"></output><input type="range" id="fWing" min="0" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="fRib">Lobes</label><output id="o_fRib"></output><input type="range" id="fRib" min="0" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="fRibN">Number of lobes</label><output id="o_fRibN"></output><input type="range" id="fRibN" min="3" max="10" step="1" value="5"></div>
+    <div class="row"><label for="fTwist">Twist of the lobes</label><output id="o_fTwist"></output><input type="range" id="fTwist" min="-1" max="1" step="0.02" value="0"></div>
+    <button type="button" class="link" id="formReset">Back to the natural form</button></div></div></details>
+
   <p class="note" id="moonNote" hidden></p>
   <fieldset id="fsWrinkle"><legend id="wrLegend">Wrinkles</legend>
+    <label id="patternL">Pattern<select id="pattern">
+      <option value="classic">Classic folds (first version)</option>
+      <option value="shell">核桃壳纹 Walnut shell</option>
+      <option value="gorge">深沟纹 Deep gorges</option>
+      <option value="dragon">水龙纹 Water dragon</option>
+      <option value="net">网纹 Net</option>
+      <option value="stars">满天星 Starry sky</option>
+      <option value="sinew">粗筋 Thick sinews</option>
+      <option value="thorn">刺纹 Thorns</option>
+      <option value="veins">细脉 Fine veins</option>
+      <option value="black">碎裂纹 Broken bark</option>
+      <option value="pits">麻点 Pits</option>
+      <option value="calm">素面 Nearly smooth</option>
+      <option value="own">Your own mix</option></select></label>
     <div class="row"><label for="wrinkle" id="wrLab">Wrinkle depth, fired</label><output id="o_wrinkle"></output><input type="range" id="wrinkle" min="0.4" max="3.2" step="0.05" value="2.5"></div>
     <div class="row"><label for="foldSize" id="fsLab">Wrinkle size</label><output id="o_foldSize"></output><input type="range" id="foldSize" min="0.6" max="1.6" step="0.05" value="1"></div>
+    <details class="more" id="skinMore"><summary>Tune this surface</summary><div class="sl">
+    <div class="row"><label for="sLong">Long furrows, tip to base</label><output id="o_sLong"></output><input type="range" id="sLong" min="0" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="sRidge">Ridge network</label><output id="o_sRidge"></output><input type="range" id="sRidge" min="0" max="1" step="0.02" value="0.62"></div>
+    <div class="row"><label for="sFold">Meandering folds</label><output id="o_sFold"></output><input type="range" id="sFold" min="0" max="1" step="0.02" value="0.6"></div>
+    <div class="row"><label for="sNod">Raised grains</label><output id="o_sNod"></output><input type="range" id="sNod" min="0" max="1" step="0.02" value="0"></div>
+    <div class="row"><label for="sPit">Hollows</label><output id="o_sPit"></output><input type="range" id="sPit" min="0" max="1" step="0.02" value="0.1"></div>
+    <div class="row"><label for="sFlow">Running from base to tip</label><output id="o_sFlow"></output><input type="range" id="sFlow" min="0" max="1" step="0.02" value="0.45"></div>
+    <div class="row"><label for="sBroken">Broken ridges</label><output id="o_sBroken"></output><input type="range" id="sBroken" min="0" max="1" step="0.02" value="0.2"></div>
+    <div class="row"><label for="sWidth">Ridge width</label><output id="o_sWidth"></output><input type="range" id="sWidth" min="0" max="1" step="0.02" value="0.62"></div>
+    <div class="row"><label for="sSharp">Sharp crests</label><output id="o_sSharp"></output><input type="range" id="sSharp" min="0" max="1" step="0.02" value="0.25"></div>
+    <div class="row"><label for="sFine">Fine veins and grain</label><output id="o_sFine"></output><input type="range" id="sFine" min="0" max="1" step="0.02" value="0.45"></div>
+    <div class="row"><label for="sUneven">Strong and calm places</label><output id="o_sUneven"></output><input type="range" id="sUneven" min="0" max="1" step="0.02" value="0.45"></div></div></details>
   </fieldset>
 
   <fieldset id="fsMaze"><legend>Maze</legend>
@@ -224,13 +331,24 @@ code{font-size:12px}
     <div class="row"><label for="stopSize">Stop disc, fired</label><output id="o_stopSize"></output><input type="range" id="stopSize" min="2" max="8" step="0.5" value="3"></div>
   </fieldset>
 
+  <fieldset id="fsHand"><legend>Work by hand on one spot</legend>
+    <div class="toolset" id="toolset" role="group" aria-label="Hand tools"><button type="button" data-t="press" aria-pressed="false">Press in</button><button type="button" data-t="pull" aria-pressed="false">Pull out</button><button type="button" data-t="pinch" aria-pressed="false">Pinch a ridge</button><button type="button" data-t="flat" aria-pressed="false">Flatten</button><button type="button" data-t="knife" aria-pressed="false">Knife line</button><button type="button" data-t="crater" aria-pressed="false">Crater</button><button type="button" data-t="deepen" aria-pressed="false">Deepen relief</button><button type="button" data-t="rub" aria-pressed="false">Rub smooth</button></div>
+    <p class="note" id="handHint" role="status"></p>
+    <div id="handBox" hidden>
+    <div class="row"><label for="handR">Size, fired</label><output id="o_handR"></output><input type="range" id="handR" min="0.8" max="14" step="0.1" value="4"></div>
+    <div class="row"><label for="handM">Strength, fired</label><output id="o_handM"></output><input type="range" id="handM" min="0.1" max="4" step="0.05" value="1.2"></div>
+    <div class="row"><label for="handA">Direction</label><output id="o_handA"></output><input type="range" id="handA" min="0" max="180" step="5" value="90"></div></div>
+    <div class="touches" id="touchList"></div>
+    <button type="button" class="link" id="touchClear" hidden>Remove all handwork</button>
+  </fieldset>
+
   <section class="atelier" id="atelier" aria-label="Atelier">
     <h2 class="sect"><span>Atelier</span><small>Rim, body, size, mold</small></h2>
     <div class="inner">
   <fieldset><legend>Rim and route</legend>
-    <label class="chk"><input type="checkbox" id="rim" checked>Clean rim at the seam, for painting</label>
-    <label id="rimStyleL">Rim shape<select id="rimStyle"><option value="flat">Flat top, framed</option><option value="round">Round</option></select></label>
-    <div class="row"><label for="rimWidth" id="rimWidthLab">Flat top width, fired</label><output id="o_rimWidth"></output><input type="range" id="rimWidth" min="1" max="6" step="0.1" value="3"></div>
+    <label class="chk"><input type="checkbox" id="rim" checked>Rim at the seam</label>
+    <label id="rimStyleL">Rim shape<select id="rimStyle"><option value="ridge">Natural seam, a thin ridge</option><option value="flat">Flat top, framed, for painting</option><option value="round">Round</option></select></label>
+    <div class="row"><label for="rimWidth" id="rimWidthLab">Flat top width, fired</label><output id="o_rimWidth"></output><input type="range" id="rimWidth" min="0.8" max="6" step="0.1" value="3"></div>
     <div class="row"><label for="rimHeight">Rim height, fired</label><output id="o_rimHeight"></output><input type="range" id="rimHeight" min="0" max="2" step="0.05" value="0.8"></div>
     <div class="row flatRow"><label for="bead">Frame bead, fired</label><output id="o_bead"></output><input type="range" id="bead" min="0" max="0.5" step="0.01" value="0.15"></div>
     <div class="row flatRow"><label for="shoulder">Curve into the band, fired</label><output id="o_shoulder"></output><input type="range" id="shoulder" min="0" max="5" step="0.1" value="2.5"></div>
